@@ -294,6 +294,7 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                 d002 = (r.get("templates") or {}).get("D002")
                 row = _row(label, p, run_id, s, d002, r.get("link_speed"), r.get("templates") or {})
                 d = detail(label, p, run_id, s, r, r.get("link_speed"))
+                d["length"] = report_length(r)
                 red_details.append(d)
                 details.write(json.dumps(d, default=str) + "\n")
                 writer.writerow(row)
@@ -328,9 +329,74 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
             (folder / "amber.md").write_text("\n".join(amber), encoding="utf-8")
             (folder / "amber.html").write_text(examples.to_html("\n".join(amber), f"{label} - Amber evidence"), encoding="utf-8")
     details.close()
-    (batch / "summary.md").write_text(summary(counts, rows, verdicts, svc) + readings_summary(red_details),
-                                      encoding="utf-8")
+    (batch / "summary.md").write_text(summary(counts, rows, verdicts, svc) + readings_summary(red_details)
+                                      + length_summary(red_details), encoding="utf-8")
+    (batch / "summary.html").write_text(examples.to_html((batch / "summary.md").read_text(encoding="utf-8"),
+                                                         "Report audit - summary"), encoding="utf-8")
+    write_index(batch, [(label, _slug(label), counts[label]) for label, _ in periods])
     return batch
+
+
+def _words(text) -> int:
+    return len(re.findall(r"[A-Za-z0-9][\w.%/-]*", str(text or "")))
+
+
+def report_length(r: dict) -> dict:
+    """How long a Red report reads: words per part of the diagnosis, evidence statements, checks, TomTom text."""
+    t = r.get("templates") or {}
+    a1 = (t.get("D001") or {}).get("answer") or {}
+    a2 = (t.get("D002") or {}).get("answer") or {}
+    parts = {"data": 0, "main": 0, "other": 0}
+    for line in str(a1.get("diagnosis") or "").split("\n"):
+        key = "data" if line.startswith("What the data show") else "main" if line.startswith("Most likely") else \
+            "other" if line.startswith("Other readings") else None
+        if key:
+            parts[key] = _words(line)
+    return {"diagnosis_words": sum(parts.values()), **{f"{k}_words": v for k, v in parts.items()},
+            "evidence_items": len(a1.get("supporting_evidence") or []), "checks": len(a1.get("suggested_checks") or []),
+            "check_words": sum(_words(c) for c in a1.get("suggested_checks") or []),
+            "tomtom_words": _words(a2.get("road_user_impact")),
+            "report_words": _words((r.get("report") or {}).get("markdown"))}
+
+
+def length_summary(reds: list[dict]) -> str:
+    """Median length of the Red reports per period (to see what to shorten)."""
+    from statistics import median
+    from collections import defaultdict
+    by = defaultdict(list)
+    for d in reds:
+        if d.get("length"):
+            by[d["period"]].append(d["length"])
+    if not by:
+        return ""
+    keys = [("report_words", "Whole report (words)"), ("diagnosis_words", "Diagnosis"), ("data_words", "What the data show"),
+            ("main_words", "Most likely reading"), ("other_words", "Other readings"), ("evidence_items", "Evidence statements"),
+            ("checks", "Checks"), ("check_words", "Check words"), ("tomtom_words", "TomTom text")]
+    lines = ["", "## Red report length (median per report; max in brackets)", "",
+             "| Period | " + " | ".join(name for _, name in keys) + " |", "|---" * (len(keys) + 1) + "|"]
+    for period, ls in by.items():
+        cell = lambda k: f"{median(x[k] for x in ls):.0f} ({max(x[k] for x in ls)})"
+        lines.append(f"| {period} | " + " | ".join(cell(k) for k, _ in keys) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def write_index(batch: Path, periods: list) -> None:
+    """index.html: one page linking the summary and every period's Red and Amber pages, for browsing locally."""
+    import html
+    rows = []
+    for label, slug, (local, run_id, by_cat) in periods:
+        rows.append(f"<tr><td>{html.escape(label)}</td><td>{html.escape(local)}</td><td><code>{run_id}</code></td>"
+                    f"<td><a href='{slug}/red.html'>Red ({by_cat[RED]})</a></td>"
+                    f"<td><a href='{slug}/amber.html'>Amber ({by_cat['amber_traffic'] + by_cat['amber_signal']})</a></td>"
+                    + "".join(f"<td>{by_cat[c]}</td>" for c in ("normal", "grey", "detector_health_issue")) + "</tr>")
+    page = ("<!doctype html><meta charset='utf-8'><title>Report audit</title>"
+            "<style>body{font-family:system-ui,sans-serif;margin:24px;max-width:1100px}table{border-collapse:collapse}"
+            "td,th{border:1px solid #ccc;padding:6px 10px;text-align:left}th{background:#1F3864;color:#fff}</style>"
+            f"<h1>Report audit {html.escape(batch.name)}</h1><p><a href='summary.html'>Summary</a> · "
+            "<a href='index.csv'>index.csv</a> (one row per Red/Amber site)</p><table><tr><th>Period</th><th>Local time"
+            "</th><th>Run</th><th>Red reports</th><th>Amber pages</th><th>Normal</th><th>Grey</th><th>Detector health</th>"
+            "</tr>" + "".join(rows) + "</table>")
+    (batch / "index.html").write_text(page, encoding="utf-8")
 
 
 def readings_summary(reds: list[dict]) -> str:
