@@ -405,36 +405,31 @@ def _or(items: list[str], word: str = "or") -> str:
 
 
 def _vs(now, usual, unit: str, d: int = 1) -> str:
+    """"44.6 s (usual 49.5 s)": no percentage, which reads absurdly against a usual near 0 ("6900% higher", 91 of 307
+    Red reports in the review of 1 Dec 2026)."""
     text = f"{now:.{d}f}{unit}"
-    if usual is None:
-        return text
-    if usual:
-        pct = (now - usual) / usual * 100
-        diff = "as usual" if abs(pct) < 0.5 else f"{abs(pct):.0f}% {'higher' if pct > 0 else 'lower'}"
-    else:
-        diff = "as usual" if now == 0 else "usually 0"
-    return f"{text} (usual {usual:.{d}f}{unit}, {diff})"
+    return text if usual is None else f"{text} (usual {usual:.{d}f}{unit})"
 
 
 def usual_line(ev: dict) -> str | None:
-    """Each observed approach and the whole junction against their usual values (code-written)."""
-    parts = []
+    """The SCATS-identified approaches and the whole junction against their usual values (code-written). The other
+    approaches are in the TomTom table (shortened 1 Dec 2026)."""
+    flagged = set((ev.get("scats_approaches") or {}).keys())
+    parts, weeks = [], 0
     for a in ev.get("approaches") or []:
-        if not a.get("link") or (a.get("control_delay_s") is None and a.get("queue_mean_m") is None):
+        if not a.get("link") or a["link"] not in flagged or (a.get("control_delay_s") is None and not a.get("queue_adequate")):
             continue
         u, w = a.get("usual") or {}, a.get("usual_weeks") or {}
+        weeks = max(weeks, w.get("control_delay_s") or w.get("queue_mean_m") or 0)
         items = []
         if a.get("control_delay_s") is not None:
             items.append("control delay " + _vs(a["control_delay_s"], u.get("control_delay_s"), " s"))
-        if a.get("approach_delay_s") is not None:
-            items.append("approach delay " + _vs(a["approach_delay_s"], u.get("approach_delay_s"), " s"))
         if a.get("stops_per_vehicle") is not None:
             items.append("stops per vehicle " + _vs(a["stops_per_vehicle"], u.get("stops_per_vehicle"), "", 2))
         if a.get("queue_adequate"):
             items.append("mean queue " + _vs(a["queue_mean_m"], u.get("queue_mean_m"), " m"))
-        weeks = w.get("control_delay_s") or w.get("queue_mean_m") or 0
-        sample = f"{a.get('vehicles', 0)} vehicle{'s' if a.get('vehicles', 0) != 1 else ''}"
-        parts.append(f"{a['approach']} ({sample}; usual from {weeks} week{'s' if weeks != 1 else ''}): " + ", ".join(items))
+        n = a.get("vehicles", 0)
+        parts.append(f"{a['approach']} ({n} vehicle{'s' if n != 1 else ''}): " + ", ".join(items))
     site = ev.get("site") or {}
     whole = []
     for f, name, unit, d in (("control_delay", "control delay", " s", 1), ("stops", "stops per vehicle", "", 2),
@@ -442,9 +437,12 @@ def usual_line(ev: dict) -> str | None:
         v = site.get(f) or {}
         if v.get("now") is not None:
             whole.append(f"{name} " + _vs(v["now"], v.get("usual"), unit, d))
+            weeks = max(weeks, v.get("weeks") or 0)
     if whole:
-        parts.append("Whole junction: " + ", ".join(whole))
-    return ("Against usual: " + "; ".join(parts) + ".") if parts else None
+        parts.append("whole junction: " + ", ".join(whole))
+    if not parts:
+        return None
+    return "Against usual: " + "; ".join(parts) + f" (usual = median of {weeks} reference weeks)."
 
 
 def written(ev: dict) -> dict:

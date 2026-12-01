@@ -68,14 +68,16 @@ class ReadingsTests(unittest.TestCase):
 
     def test_diagnosis_and_checks(self):
         d = self.w["diagnosis"]
-        self.assertIn("The signal change starts in 08:15-08:30", d)
+        support = " ".join(self.w["supporting_evidence"])            # timing and phase shares: evidence (1 Dec 2026)
+        self.assertNotIn("The signal change starts in 08:15-08:30", d)
         self.assertIn("Phases A and C, serving Bell Street [E], lost 13.8 percentage points (08:00-08:15 65.1%, "
-                      "08:15-08:30 57.5%); phases B and D gained 13.8.", d)
+                      "08:15-08:30 57.5%); phases B and D gained 13.8.", support)
         self.assertIn("phases B and D gained 13.8 percentage points and serve none of the assessed approaches", d)
         self.assertIn("\nMost likely reading (evidence: Moderate): A local controller response (phase extensions, skips "
                       "or pedestrian calls): phases B and D gained 13.8 percentage points", d)
         self.assertIn("Share of the cycle by phase, current (usual): phases A and C 61.3% (75.1%), phases B and D "
-                      "38.7% (24.9%).", d)
+                      "38.7% (24.9%).", support)
+        self.assertLessEqual(len(self.w["suggested_checks"]), d001.MAX_CHECKS)
         self.assertIn("Control: the site is the only site of subsystem 21 of Region PRS", d)
         self.assertIn(readings.OPPOSITE, d)
         self.assertTrue(self.w["suggested_checks"][0].startswith("In SCATS History for 08:15-08:30, find why phases B "
@@ -141,7 +143,8 @@ class SubsystemTests(unittest.TestCase):
         shares = {x["phases"]: x for x in ev["phase_shares"]}
         self.assertEqual((shares["C"]["usual"], shares["C"]["change"]), (44.7, -19.1))
         w = d001.written(ev)
-        self.assertIn("Phase C, serving Bay Road [E] and Reserve Road [N], lost 19.1 percentage points", w["diagnosis"])
+        self.assertIn("Phase C, serving Bay Road [E] and Reserve Road [N], lost 19.1 percentage points",
+                      " ".join(w["supporting_evidence"]))
         self.assertIn("where volume is higher", " ".join(r for x in ev["readings"] for r in x["for"]))
 
 
@@ -192,9 +195,9 @@ class SubsystemStatusTests(unittest.TestCase):
         plan = next(r for r in ev["readings"] if r["key"] == "plan")
         self.assertIn("held by a plan, coordination or a configured minimum", " ".join(plan["for"]))
         d = d001.written(ev)["diagnosis"]
-        self.assertIn("Subsystem saturation median 78; active cycle constant at 120.0 s, above the required cycle "
-                      "(mean 109.5 s).", d)
-        self.assertNotIn("at least 3 s above it in 13", d)                  # the full statement is evidence only
+        self.assertNotIn("Subsystem saturation", d)                     # the subsystem state is evidence (1 Dec 2026)
+        self.assertIn("the subsystem's active cycle stayed at 120.0 s", d)  # and enters the reading's points
+        self.assertNotIn("at least 3 s above it in 13", d)
 
     def test_4864_cycle_follows_saturation(self):
         from tests import site_4864 as s
@@ -206,7 +209,7 @@ class SubsystemStatusTests(unittest.TestCase):
                       " ".join(demand["for"]))
         w = d001.written(ev)
         self.assertIn("(critical site 4864)", w["diagnosis"])
-        self.assertIn("active cycle 70-90 s, following the required cycle", w["diagnosis"])
+        self.assertNotIn("active cycle 70-90 s, following the required cycle", w["diagnosis"])   # evidence only now
         self.assertEqual(d001.kept_points(w, ev), [])
 
 
@@ -364,7 +367,7 @@ class PersistenceTests(unittest.TestCase):
         h = persistence.site_persistence(self.archive, "AU-VIC-Melbourne", "3055", self.period)
         self.assertEqual((h["weeks_screened"], h["weeks_flagged"], h["weeks_red"]), (3, 2, 1))
         self.assertEqual(persistence.sentence(h), "History: Red or Amber at this time in 2 of the previous 3 screened "
-                         "weeks (Red in 1); earlier today: 07:30-08:00 Amber - signal, 07:00-07:30 not screened.")
+                         "weeks (Red in 1); earlier today: 07:30-08:00 Amber - signal.")   # unscreened periods omitted
         ev = d001.evidence(SITE, {"local": "p"}, detail(), None, None, h)
         event = next(r for r in ev["readings"] if r["key"] == "event")
         self.assertIn("so the condition recurs", " ".join(event["against"]))

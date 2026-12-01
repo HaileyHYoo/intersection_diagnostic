@@ -52,7 +52,7 @@ class LinkSpeedTests(unittest.TestCase):
         west = next(a for a in r["link_speed"]["approaches"] if a["link"].endswith("W4303Q9"))
         self.assertEqual((west["speed_kmh"], west["status"]), (None, "unavailable"))
         self.assertIn("no TomTom speed for", r["link_speed"]["notes"][0])
-        self.assertTrue(r["link_speed"]["reference"].startswith("median TomTom speed of the same 30 minutes"))
+        self.assertTrue(r["link_speed"]["reference"].startswith("median speed of the same 30 minutes in the SCATS reference weeks"))
         self.assertIsNone(west["reference_kmh"])                       # no samples in the reference weeks either
 
     def test_reference_speed_from_the_reference_weeks(self):
@@ -115,7 +115,7 @@ class LinkSpeedTests(unittest.TestCase):
         self.assertTrue(amber.link_speed.available)
         self.assertEqual(amber.link_speed.period, result.period)
         self.assertEqual(amber.link_speed.links[0].street_name, "William Street [N]")    # with its bound (SCATS 1037)
-        self.assertIn("Reference speed: median TomTom speed", amber.link_speed.notes[-1])
+        self.assertIn("Reference speed: median speed of the same 30 minutes", amber.link_speed.notes[-1])
         self.assertIsNotNone(amber.link_speed.links[0].reference_speed_kmh)
         # 20 Nov 2026: the Amber page also has the TomTom values per approach with vehicles and usual values
         self.assertIsNotNone(amber.tomtom)

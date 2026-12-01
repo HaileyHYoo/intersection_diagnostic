@@ -35,9 +35,7 @@ class Q4WordingTests(unittest.TestCase):
         self.assertNotIn(d001.ADAPTIVE, a["diagnosis"])                # said once per report (method note)
         self.assertIn("\nMost likely reading (evidence: Weak): A response to demand: a longer cycle with higher "
                       "volume on A St [N].", a["diagnosis"])
-        self.assertIn("\nOther readings: A subsystem decision (cycle, plan or coordination) (weak; for: the usually "
-                      "fixed cycle varied",
-                      a["diagnosis"])
+        self.assertIn("\nOther readings: A subsystem decision (cycle, plan or coordination) (weak)", a["diagnosis"])
         self.assertTrue(a["diagnosis"].startswith("What the data show: Traffic differs"))
         self.assertTrue(a["suggested_checks"][0].startswith("Verify whether the longer cycle was SCATS's adaptive "
                                                             "response or a plan or coordination change"))
@@ -57,8 +55,7 @@ class Q4WordingTests(unittest.TestCase):
         a = d001.written(ev)
         self.assertIn("A subsystem decision (cycle, plan or coordination): volume is lower on Q St [W] but higher on Q St [E], so the "
                       "shorter cycle is not clearly a response to demand.", a["diagnosis"])
-        self.assertIn("a response to demand (weak; against: volume is lower", a["diagnosis"])
-        self.assertIn("against: volume is lower", a["diagnosis"])
+        self.assertIn("a response to demand (weak)", a["diagnosis"])        # name and strength only (1 Dec 2026)
         self.assertNotIn("shortening the cycle", a["diagnosis"])
         self.assertEqual(llm_problems(a), [])
 

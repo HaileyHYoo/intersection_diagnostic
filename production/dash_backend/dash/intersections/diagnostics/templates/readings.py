@@ -674,24 +674,27 @@ def readings(ev: dict) -> list[dict]:
     return out
 
 
+MAIN_POINTS = 3
+
+
 def reading_lines(table: list[dict]) -> tuple[str, str, str]:
     """(strength of the main reading, its sentence, the other readings' sentence)."""
     if not table:
         return "Weak", "no reading is supported by these data beyond the findings above.", \
                "none of the catalogued readings is supported by these data."
     top = table[0]
-    main = f"{top['name']}: " + "; ".join(top["for"])
+    # the three strongest points for (discriminating points first) and the main point against (review of 1 Dec
+    # 2026: reports were too long; the full lists stay in the evidence)
+    points = sorted(top["for"], key=lambda p: -weight(p))[:MAIN_POINTS]
+    main = f"{top['name']}: " + "; ".join(points)
     if top["against"]:
-        main += ", although " + "; ".join(top["against"])
+        main += ", although " + top["against"][0]
     if len(table) > 1:
         second = table[1]
         if second["strength"] == top["strength"] and top.get("score", 0) - second.get("score", 0) <= 1:
             main += f". The evidence is close: {second['name']} is about as well supported"
-    others = []
-    for r in table[1:]:
-        # one clause each: the main point against, or the main point for (the full lists are in the evidence)
-        why = f"against: {r['against'][0]}" if r["against"] else f"for: {r['for'][0]}"
-        others.append(f"{r['name']} ({r['strength'].lower()}; {why})")
+    # each other reading by name and strength only (its points are in the evidence)
+    others = [f"{r['name']} ({r['strength'].lower()})" for r in table[1:]]
     return top["strength"], main + ".", ("; ".join(others) + ".") if others else "no other reading is supported by these data."
 
 

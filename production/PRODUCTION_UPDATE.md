@@ -234,3 +234,21 @@ the tests, and `python main.py ... --switches all` runs locally as production do
 - **School terms** are in `vic_calendar.SCHOOL_TERMS` for 2024–2026. A day outside the table is not matched (it is
   compared with every day, as with the switch off), so the 2027 terms must be added before 1 Jan 2027.
 - Signal data (Q3) start about 20 Oct 2026, so backfill cannot give Q3 more than about 5 weeks yet.
+
+## 16. Update of 1 Dec 2026: shorter, clearer Red reports
+
+From the review of 307 Red reports over six periods (weekday AM, midday, PM, night; Saturday midday; Sunday evening,
+24-29 Nov 2026): the median report was about 1,100 words (up to 2,300). Categories, contract and baseline version are
+unchanged; only wording and layout change.
+
+| Part | Before | After |
+|---|---|---|
+| What the data show | Findings, quarter-hour timing, phase shares, subsystem state, history (about 160 words) | The findings, the same-approach / opposite-direction point, the control context and the history; at most three sentences when worded by the LLM. The timing, phase shares and subsystem state stay in the supporting evidence and enter the reading's points where they discriminate |
+| Most likely reading | Every point for and against | The three strongest points for and the main point against; at most two sentences |
+| Other readings | Each with its main point | Names and strengths only |
+| Checks | 4-7, one "Check phase service to …" per approach | At most 3; the phase-service checks of several approaches merged into one |
+| LLM | - | Rejected when it says that a volume lower than usual rose (or higher fell): 8 of 307 reports did, from the quarter-hour change |
+| Reference | One sentence of about 70 words, repeated under link speed | "Reference: Tuesdays 17:00-17:30, 8 most recent usable weeks … (left out: …). Usual = median; normal range = 10th-90th percentile; 5 weeks needed."; the link speed refers to it |
+| TomTom "Against usual" | Every approach, with percentages ("6900% higher" against a usual near 0, 91 of 307 reports) | The SCATS-identified approaches and the whole junction, "now (usual …)", no percentages; the other approaches are in the table. `report.LABELS` has "Against usual:" |
+| History | Also listed unscreened earlier periods | Only the screened ones |
+| Local report tables | Every approach | The rows outside their range; the others named in one line |

@@ -116,15 +116,15 @@ class ContractTests(unittest.TestCase):
         """Methodology owner, Nov 2026: the reference weeks as dates, with each excluded day and its reason."""
         from diagnostics.timewin import period_ending, reference_text
         text = reference_text(period_ending("2026-11-10T10:30", self.settings.rules), self.settings.rules)
-        self.assertTrue(text.startswith("Reference: Tuesdays 10:00-10:30 in the 8 weeks 2026-09-15 to 2026-11-03 "
-                                        "(7 used; excluded: 2026-11-03, public holiday: Melbourne Cup)."))
+        self.assertTrue(text.startswith("Reference: Tuesdays 10:00-10:30, 8 weeks 2026-09-15 to 2026-11-03 "
+                                        "(7 used; left out: 2026-11-03 Melbourne Cup)."))
 
     def test_contract_report_view(self):
         from diagnostics.local import contract_view
         report = contract_view.site_report(self.svc, self.saved["run_id"], "4300")
         text = contract_view.page(report)
         self.assertIn("_diagnosis.q4.supporting_evidence[].statement_", text)
-        self.assertIn("- Reference: Tuesdays 08:00-08:30 in the 8 weeks", text)
+        self.assertIn("- Reference: Tuesdays 08:00-08:30, 8 weeks", text)
         self.assertIn("veh/30 min", text)
 
     def test_not_evaluated_approaches_survive_the_contract(self):
@@ -274,7 +274,7 @@ class CoreTests(unittest.TestCase):
         # then the quarter-hour view read on click (17 Nov 2026)
         self.assertTrue(all("by quarter-hour" in e.statement or e.source == "Control" for e in ev[len(base):]))
         self.assertIn(d001_note(), d.q4.limitations)
-        self.assertTrue(ev[0].statement.startswith("Reference: Tuesdays 08:00-08:30 in the 8 weeks 2026-09-01 to 2026-10-20 (8 used)"))
+        self.assertTrue(ev[0].statement.startswith("Reference: Tuesdays 08:00-08:30, 8 weeks 2026-09-01 to 2026-10-20 (8 used)"))
         self.assertTrue(ev[1].statement.endswith("outside its normal range."))
         self.assertIn("veh/30 min; usual", ev[1].statement)                       # units after every value
         self.assertIn("reference weeks)", ev[1].statement)

@@ -91,14 +91,8 @@ def tomtom_tables(d002: dict) -> list[dict]:
              "rows": [[a["approach"], m["movement"], to(m), str(m.get("vehicles", "-")), _fmt(m.get("control_delay_s")),
                        "-" if m.get("stops_per_vehicle") is None else f"{m['stops_per_vehicle']:.2f}"]
                       for a in rows for m in a["movements"]]}
-    site = d002["evidence"].get("site") or {}
-    whole = [[name, "-" if (site.get(f) or {}).get("now") is None else f"{site[f]['now']:.{d}f}",
-              "-" if (site.get(f) or {}).get("usual") is None else f"{site[f]['usual']:.{d}f}", str((site.get(f) or {}).get("weeks", 0))]
-             for f, name, d in (("control_delay", "Control delay (s)", 1), ("stops", "Stops per vehicle", 2),
-                                ("speed", "Speed (km/h)", 1))]
-    junction = {"title": "TomTom whole junction (same 30 min)", "columns": ["Measure", "Now", "Usual", "Weeks"],
-                "rows": [r for r in whole if r[1] != "-"]}
-    return [approach] + ([moves] if moves["rows"] else []) + ([junction] if junction["rows"] else [])
+    # the whole junction is in the "Against usual" line of the text (review of 1 Dec 2026)
+    return [approach] + ([moves] if moves["rows"] else [])
 
 
 def speed_part(link_speed: dict | None) -> tuple[list[str], list[dict]]:
@@ -111,7 +105,7 @@ def speed_part(link_speed: dict | None) -> tuple[list[str], list[dict]]:
 
 ABNORMAL_CELLS = {"High", "Low", "Abnormal", "Poorer"}
 LABELS = ["What the data show:", *[f"Most likely reading (evidence: {x}):" for x in ("Strong", "Moderate", "Weak")],
-          "Other readings:", "Largest values:", "By approach:", "Overall:", "Coverage:"]
+          "Other readings:", "Largest values:", "By approach:", "Against usual:", "Overall:", "Coverage:"]
 
 
 def evidence_summary(site: dict) -> tuple[str, list[str]]:
@@ -145,17 +139,36 @@ def evidence_summary(site: dict) -> tuple[str, list[str]]:
     return head, notes
 
 
+def compact_tables(tables: list[dict]) -> tuple[list[dict], list[str]]:
+    """Approach tables with only the rows outside their range; the approaches left out are named in one line each
+    (review of 1 Dec 2026: most rows were normal). The signal-operation table (two rows) is kept whole."""
+    shown, notes = [], []
+    for t in tables:
+        if t["title"] == "Signal operation":
+            shown.append(t)
+            continue
+        flagged = [r for r in t["rows"] if any(c in ABNORMAL_CELLS for c in r)]
+        rest = [r[0] for r in t["rows"] if r not in flagged]
+        if flagged:
+            shown.append({**t, "rows": flagged})
+        if rest:
+            what = "volume" if t["title"].startswith("Approach volume") else "green share"
+            notes.append(f"Other approaches ({what} within its normal range or not assessed): {', '.join(rest)}.")
+    return shown, notes
+
+
 def assemble(site: dict, period: dict, d001: dict, d002: dict | None, link_speed: dict | None = None,
              reference: str | None = None) -> dict:
     a1 = d001["answer"]
     head, notes = evidence_summary(site)
     if reference:                                   # the reference dates and rule, under the tables' "Weeks" column
         notes = [reference] + notes
+    shown_tables, hidden = compact_tables(evidence_tables(site))
     sections = [
         {"title": "1. Diagnosis", "text": a1["diagnosis"], "producer": "D001",
          **({"bullets": ["Note: " + d001["method_note"]]} if d001.get("method_note") else {})},
-        {"title": "2. Supporting Evidence", "text": head, "bullets": notes, "tables": evidence_tables(site),
-         "producer": "D001"},
+        {"title": "2. Supporting Evidence", "text": head, "bullets": notes + hidden,
+         "tables": shown_tables, "producer": "D001"},
     ]
     speed_bullets, speed_tables = speed_part(link_speed)
     # Junction Analytics (delay, queue) and the supplementary link speed are separate TomTom sources: the second

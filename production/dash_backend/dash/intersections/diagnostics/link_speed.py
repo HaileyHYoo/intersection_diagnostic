@@ -136,9 +136,10 @@ def link_speed(source, site: dict, period: Period, schema: dict, region: str | N
             reference = {link: [v] for link, v in hist.items()}
             out["reference_weeks"] = weeks
             word = "median" if rules.get("reference_value") == "median" else "mean"
-            out["reference"] = (f"{word} TomTom speed of the same 30 minutes, {reference_span(period, rules)}, read "
-                                f"from the same feed; shown when at least {rules.get('link_speed', {}).get('reference_min_weeks', rules['history']['min_observations'])} "
-                                "weeks have samples")
+            # the weeks are those of the SCATS reference (section 2): not repeated here (review of 1 Dec 2026)
+            out["reference"] = (f"{word} speed of the same 30 minutes in the SCATS reference weeks, shown from "
+                                f"{rules.get('link_speed', {}).get('reference_min_weeks', rules['history']['min_observations'])} "
+                                "weeks with samples")
         except Exception as exc:  # noqa: BLE001
             out["reference"] = f"unavailable - {type(exc).__name__}: {str(exc)[:120]}"
     else:

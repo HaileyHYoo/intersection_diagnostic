@@ -165,6 +165,17 @@ def contradictions(answer: dict, ev: dict) -> list[str]:
             if claimed:
                 problems.append(f"says {name} is within its normal range; it is {m['position']}")
                 break
+    # A volume lower than usual said to rise, or higher than usual said to fall (seen in 8 of 307 reports, review of
+    # 1 Dec 2026: the within-period quarter-hour change written as if it were the change from usual)
+    diagnosis = str(answer.get("diagnosis") or "")
+    wrong = {"LOW": r"\b(rose|rises|risen|increased|increases|increasing|rising)\b",
+             "HIGH": r"\b(fell|falls|fallen|decreased|decreases|decreasing|dropped|falling)\b"}
+    for a in (ev.get("traffic") or {}).get("abnormal_approaches") or []:
+        for clause in re.split(r"[.;:]", diagnosis):
+            if a["approach"] in clause and "volume" in clause.lower() and re.search(wrong[a["direction"]], clause):
+                problems.append(f"says the volume of {a['approach']} {'rose' if a['direction'] == 'LOW' else 'fell'}; "
+                                f"it is {'lower' if a['direction'] == 'LOW' else 'higher'} than usual")
+                break
     return problems
 
 
@@ -255,8 +266,8 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
     if signal:
         shown.append("Signal operation differs from history in " + _and(signal) + ".")
     if ev["same_approach"]:
-        shown.append(f"The traffic and phase-service findings are on the same approach ({_and(ev['same_approach'])}); "
-                     "this is an association, not proof that one caused the other.")
+        shown.append(f"The traffic and phase-service findings are on the same approach ({_and(ev['same_approach'])}), "
+                     "an association, not proof of cause.")
     elif groups and traffic:
         shown.append("The phase-service finding is on a different approach from the traffic finding.")
 
@@ -264,17 +275,10 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
     if a1:
         shown.append(f"Less green to {_and(a1)} while {'its' if len(a1) == 1 else 'their'} volume is higher is "
                      f"{OPPOSITE} for {'that approach' if len(a1) == 1 else 'those approaches'}.")
-    shown += rd_mod.timing_sentences(ev.get("quarter_view"), ev)
-    quarters = (ev.get("quarter_view") or {}).get("quarters")
-    if ev.get("phase_shares"):                          # with mixed splits: the current shares only
-        shown += rd_mod.phase_share_sentences(ev["phase_shares"], quarters, brief=True)
-    else:
-        shown += rd_mod.shift_sentences(ev.get("phase_shifts") or [], ev.get("quarter_view"))
-    # the subsystem in one or two clauses; the full statement is in the supporting evidence
+    # Review of 1 Dec 2026 (reports too long): the findings only. The quarter-hour timing, the phase shares and the
+    # subsystem state are in the supporting evidence and enter the reading's points where they discriminate.
     if rd_mod.control_sentence(ev.get("control"), brief=True):
         shown.append(rd_mod.control_sentence(ev.get("control"), brief=True))
-    if rd_mod.status_brief(ev.get("control")):
-        shown.append(rd_mod.status_brief(ev.get("control")))
     from ..persistence import sentence as history_sentence
     if history_sentence(ev.get("persistence")):
         shown.append(history_sentence(ev.get("persistence")))
@@ -362,11 +366,10 @@ def written(ev: dict) -> dict:
                               "coordination (linking and offsets) in force for the period."))
     # 3. phase service on approaches without a traffic finding, once per phase
     signal_only = set(ev["signal_only_approaches"])
-    for g, _ in service_groups(ev):
-        only = [k for k in g if k in signal_only]
-        if only:
-            found.append(("other_phases", f"Check phase service to {group_name(only)}: phase calls, skipped or "
-                                          "extended phases, and demand on the competing phases."))
+    only = [group_name([k for k in g if k in signal_only]) for g, _ in service_groups(ev) if any(k in signal_only for k in g)]
+    if only:                                            # one check for all of them (review of 1 Dec 2026)
+        found.append(("other_phases", f"Check phase service to {_and(only)}: phase calls, skipped or extended phases, "
+                                      "and demand on the competing phases."))
     # 4. stability
     if cs["status"] == ABNORMAL:
         found.append(("plan", "Review cycle-by-cycle cycle lengths in Signal Performance for the period to confirm "
@@ -393,7 +396,10 @@ def written(ev: dict) -> dict:
         else:
             checks += [c for k, c in found if k == r["key"] and c not in checks]
     checks += [c for k, c in found if c not in checks and k not in covered]
-    return {"diagnosis": diagnosis, "supporting_evidence": support, "suggested_checks": checks}
+    return {"diagnosis": diagnosis, "supporting_evidence": support, "suggested_checks": checks[:MAX_CHECKS]}
+
+
+MAX_CHECKS = 3                                          # the most supported readings' checks (review of 1 Dec 2026)
 
 
 SYSTEM = """You write the SCATS diagnostic interpretation for one intersection flagged Red by deterministic screening.
@@ -401,20 +407,19 @@ Use only the evidence JSON and the draft answer. The evidence has a table of rea
 code with a strength of evidence; the first one is the most likely reading. Rules:
 - The diagnosis is returned in three parts, without their labels (the code adds them): what_the_data_show,
   most_likely_reading (starting with the name of the first reading, e.g. "Green given to ..."), other_readings.
-  * What the data show: the findings, then when they happen (quarter-hours) and which phases gained or lost green,
-    when the draft gives them. Lead with the most important finding. At most six sentences.
+  * What the data show: the findings in the draft, most important first. At most three sentences; no quarter-hour
+    values and no phase-by-phase shares here (they are in the supporting evidence).
   * Most likely reading: name the first reading exactly as written in the table (e.g. "green given to other
     phases") and explain it from its points "for", connecting them in time order where the evidence allows (e.g. the
     volume rose in the first quarter-hour, then the cycle varied and the green moved in the second). Mention its
     points "against" if any; when it has none, do not mention points against at all. Be direct: "is most consistent with", "points to". Never state a cause as proven and
-    never use "caused", "because of", "due to" or "proves".
-  * Other readings: each other reading, in one short clause, with why it is weaker (its main point against, or
-    that it rests on few points); do not repeat every point.
+    never use "caused", "because of", "due to" or "proves". At most two sentences.
+  * Other readings: one sentence naming the other readings with their strength, as in the draft.
 - Do not add a reading that is not in the table, change the order or the strength, or add causes that are not in the
   evidence or the draft.
 - supporting_evidence: the measurements only (current, usual, normal range, difference, quarter-hour values, phase
   shares), no interpretation.
-- suggested_checks: keep the draft's checks and their order. You may make a check more specific with the evidence
+- suggested_checks: keep the draft's checks (at most three) and their order. You may make a check more specific with the evidence
   (the quarter-hour, the phases, the approaches), keeping its form "verify ...; if confirmed, review ...". Verbs:
   review, verify, check, confirm, compare, investigate, monitor. Do not prescribe timing values.
 - Report every abnormal approach and say which measure is unusual. Connect a traffic finding and a phase-service
@@ -427,7 +432,8 @@ code with a strength of evidence; the first one is the most likely reading. Rule
 - If the draft says "The evidence is close", keep that point in most_likely_reading.
 - The change from usual is the 30-minute value against its usual value (e.g. 420 against 215.5 veh/30 min).
   Quarter-hour values show when a change happened within the period; never present the difference between the two
-  quarter-hours as the change from usual.
+  quarter-hours as the change from usual. Never write that the volume of an approach that is lower than usual rose or
+  increased, or that one that is higher than usual fell or decreased (the answer is rejected).
 - Keep the exact words "the opposite of a demand response" where the draft uses them; keep a mapping caveat and a
   detector under-count caveat where the draft has them.
 - Write every volume with its unit (veh/30 min or vehicles per 15 minutes), times in s and shares in %; write phase

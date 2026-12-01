@@ -165,35 +165,37 @@ def reference_periods(period: Period, rules: dict, candidates: bool = False) -> 
 
 
 def reference_span(period: Period, rules: dict) -> str:
-    """"Tuesdays 10:00-10:30 in the 8 weeks 2026-09-15 to 2026-11-03 (7 used; excluded: 2026-11-03, public holiday:
-    Melbourne Cup)": the reference weeks with their dates and every excluded day with its reason."""
+    """"Tuesdays 10:00-10:30, 8 weeks 2026-09-15 to 2026-11-03 (7 used; left out: 2026-11-03 Melbourne Cup)": the
+    reference weeks with their dates and the days left out, grouped by reason (shortened 1 Dec 2026)."""
     history = rules["history"]
     weeks = history["weeks"]
     used, skipped = reference_periods(period, rules)
     a, b = period.local_start, period.local_end
     head = f"{a.strftime('%A')}s {a.strftime('%H:%M')}-{b.strftime('%H:%M')}"
+    notes = []
     if history.get("extend_beyond_weeks", False):
         first = used[-1].day if used else period.day - timedelta(days=7 * weeks)
-        text = (f"{head} in the {weeks} most recent usable weeks, {first.isoformat()} to "
-                f"{(period.day - timedelta(days=7)).isoformat()} ({len(used)} found; left-out weeks are replaced by "
-                f"earlier ones, and when a measure of a site has fewer than {history['min_observations']} values the "
-                f"site's window is extended to earlier weeks for all its measures together, up to "
-                f"{history.get('max_lookback_weeks', weeks)} weeks back - see the site's note")
+        text = f"{head}, {weeks} most recent usable weeks {first.isoformat()} to {(period.day - timedelta(days=7)).isoformat()}"
+        notes.append(f"{len(used)} found; a left-out or missing week is replaced by an earlier one, up to "
+                     f"{history.get('max_lookback_weeks', weeks)} weeks back")
     else:
         first = period.day - timedelta(days=7 * weeks)
-        last = period.day - timedelta(days=7)
-        text = f"{head} in the {weeks} weeks {first.isoformat()} to {last.isoformat()} ({len(used)} used"
+        text = f"{head}, {weeks} weeks {first.isoformat()} to {(period.day - timedelta(days=7)).isoformat()}"
+        notes.append(f"{len(used)} used")
     if history.get("school_holidays", "include") == "match" and school_day_class(period.day):
-        text += f"; {school_day_class(period.day)} days only"
+        notes.append(f"{school_day_class(period.day)} days only")
     if skipped:
-        text += "; excluded: " + "; ".join(f"{d}, {why}" for d, why in skipped.items())
-    return text + ")"
+        by_reason: dict[str, list[str]] = {}
+        for d, why in skipped.items():
+            short = why.replace("public holiday: ", "").split(" (")[0]
+            by_reason.setdefault(short, []).append(d)
+        notes.append("left out: " + "; ".join(f"{', '.join(sorted(ds))} {why}" for why, ds in by_reason.items()))
+    return text + " (" + "; ".join(notes) + ")"
 
 
 def reference_text(period: Period, rules: dict) -> str:
     """The reference period in words, with the usual value, normal range and minimum from the rules."""
     history, pct = rules["history"], rules["percentiles"]
     word = "median" if rules.get("reference_value", "median") == "median" else "mean"
-    return (f"Reference: {reference_span(period, rules)}. Usual value = {word} of the valid weeks; normal range = "
-            f"{pct['low'] * 100:.0f}th-{pct['high'] * 100:.0f}th percentile; at least {history['min_observations']} "
-            "valid weeks are needed.")
+    return (f"Reference: {reference_span(period, rules)}. Usual = {word}; normal range = "
+            f"{pct['low'] * 100:.0f}th-{pct['high'] * 100:.0f}th percentile; {history['min_observations']} weeks needed.")

@@ -73,7 +73,9 @@ def sentence(p: dict | None, slot: str | None = None) -> str | None:
     if p["weeks_screened"]:
         parts.append(f"Red or Amber at this time in {p['weeks_flagged']} of the previous {p['weeks_screened']} screened "
                      f"weeks (Red in {p['weeks_red']})")
-    today = [f"{x['period']} {LABELS.get(x['category'], x['category'])}" for x in p["same_day"]]
+    # earlier periods of the day that were not screened say nothing (review of 1 Dec 2026)
+    today = [f"{x['period']} {LABELS.get(x['category'], x['category'])}" for x in p["same_day"]
+             if x["category"] not in (None, "not in the run")]
     if today:
         parts.append("earlier today: " + ", ".join(today))
     return "History: " + "; ".join(parts) + "."
