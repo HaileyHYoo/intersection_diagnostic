@@ -253,13 +253,16 @@ def screen_history(svc, end, weeks: int = 4, earlier: int = 2, progress=print) -
 
 
 def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, resume: bool = False,
-        progress=print, rescreen: bool = False, persistence: bool = False) -> Path:
+        progress=print, rescreen: bool = False, persistence: bool = False, llm_diagnosis: bool = False) -> Path:
     batch = Path(out_dir) / "report_audit" / datetime.now().strftime("%Y%m%d_%H%M")
     batch.mkdir(parents=True, exist_ok=True)
     index = batch / "index.csv"
     rows, counts, verdicts = [], {}, Counter()
     details = (batch / "details.jsonl").open("w", encoding="utf-8")
     red_details = []
+    from . import llm_diagnosis as lld
+    dx_rows = []
+    dx_file = (batch / "llm_diagnosis.jsonl").open("w", encoding="utf-8") if llm_diagnosis else None
     with index.open("w", newline="", encoding="utf-8-sig") as fh:            # utf-8-sig: opens cleanly in Excel
         writer = csv.DictWriter(fh, fieldnames=COLUMNS)
         writer.writeheader()
@@ -278,6 +281,10 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                      f"Amber {by_cat['amber_traffic'] + by_cat['amber_signal']}")
 
             red = [f"# {label} - Red reports", "", f"Run `{run_id}` - **{p['period']['local']}**", ""]
+            dx = [f"# {label} - LLM diagnosis beside the current report", "", f"Run `{run_id}` - **{p['period']['local']}**",
+                  "", "A: the current report (code diagnosis, LLM wording). B: the LLM's own diagnosis from the numbered "
+                  "facts of the same click, verified by code (citations, numbers, no certain cause, at most 3 checks).",
+                  ""]
             reds = [s for s in p["sites"] if s["category"] == RED]
             for k, s in enumerate(reds, 1):
                 try:
@@ -296,6 +303,12 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                 d = detail(label, p, run_id, s, r, r.get("link_speed"))
                 d["length"] = report_length(r)
                 red_details.append(d)
+                if llm_diagnosis:
+                    x = lld.diagnose(svc.llm, s, r)
+                    dx += lld.markdown(s, r, x)
+                    row_dx = {"period": label, "site": s["site"], "current_words": d["length"]["diagnosis_words"], **x}
+                    dx_rows.append(row_dx)
+                    dx_file.write(json.dumps(row_dx, default=str) + "\n")
                 details.write(json.dumps(d, default=str) + "\n")
                 writer.writerow(row)
                 rows.append(row)
@@ -304,6 +317,10 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                     progress(f"  Red {k}/{len(reds)}")
                     fh.flush()
             (folder / "red.md").write_text("\n".join(red), encoding="utf-8")
+            if llm_diagnosis:
+                (folder / "llm_diagnosis.md").write_text("\n".join(dx), encoding="utf-8")
+                (folder / "llm_diagnosis.html").write_text(examples.to_html("\n".join(dx), f"{label} - LLM diagnosis"),
+                                                           encoding="utf-8")
             (folder / "red.html").write_text(examples.to_html("\n".join(red), f"{label} - Red reports"), encoding="utf-8")
 
             amber = [f"# {label} - Amber evidence", "", f"Run `{run_id}` - **{p['period']['local']}**", ""]
@@ -329,8 +346,11 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
             (folder / "amber.md").write_text("\n".join(amber), encoding="utf-8")
             (folder / "amber.html").write_text(examples.to_html("\n".join(amber), f"{label} - Amber evidence"), encoding="utf-8")
     details.close()
+    if dx_file:
+        dx_file.close()
     (batch / "summary.md").write_text(summary(counts, rows, verdicts, svc) + readings_summary(red_details)
-                                      + length_summary(red_details), encoding="utf-8")
+                                      + length_summary(red_details) + ("\n" + lld.summary(dx_rows) if dx_rows else ""),
+                                      encoding="utf-8")
     (batch / "summary.html").write_text(examples.to_html((batch / "summary.md").read_text(encoding="utf-8"),
                                                          "Report audit - summary"), encoding="utf-8")
     write_index(batch, [(label, _slug(label), counts[label]) for label, _ in periods])
@@ -388,13 +408,15 @@ def write_index(batch: Path, periods: list) -> None:
         rows.append(f"<tr><td>{html.escape(label)}</td><td>{html.escape(local)}</td><td><code>{run_id}</code></td>"
                     f"<td><a href='{slug}/red.html'>Red ({by_cat[RED]})</a></td>"
                     f"<td><a href='{slug}/amber.html'>Amber ({by_cat['amber_traffic'] + by_cat['amber_signal']})</a></td>"
+                    + (f"<td><a href='{slug}/llm_diagnosis.html'>LLM diagnosis</a></td>"
+                       if (batch / slug / "llm_diagnosis.html").exists() else "<td>-</td>")
                     + "".join(f"<td>{by_cat[c]}</td>" for c in ("normal", "grey", "detector_health_issue")) + "</tr>")
     page = ("<!doctype html><meta charset='utf-8'><title>Report audit</title>"
             "<style>body{font-family:system-ui,sans-serif;margin:24px;max-width:1100px}table{border-collapse:collapse}"
             "td,th{border:1px solid #ccc;padding:6px 10px;text-align:left}th{background:#1F3864;color:#fff}</style>"
             f"<h1>Report audit {html.escape(batch.name)}</h1><p><a href='summary.html'>Summary</a> · "
             "<a href='index.csv'>index.csv</a> (one row per Red/Amber site)</p><table><tr><th>Period</th><th>Local time"
-            "</th><th>Run</th><th>Red reports</th><th>Amber pages</th><th>Normal</th><th>Grey</th><th>Detector health</th>"
+            "</th><th>Run</th><th>Red reports</th><th>Amber pages</th><th>LLM diagnosis</th><th>Normal</th><th>Grey</th><th>Detector health</th>"
             "</tr>" + "".join(rows) + "</table>")
     (batch / "index.html").write_text(page, encoding="utf-8")
 

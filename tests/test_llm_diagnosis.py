@@ -1,0 +1,87 @@
+"""Experiment: the LLM diagnoses a Red site from numbered facts and the code verifies it (2 Dec 2026)."""
+import json
+import re
+import tempfile
+import unittest
+
+from diagnostics.local import llm_diagnosis as lld
+from diagnostics.local import report_audit
+from diagnostics.local.fake import FakeSource
+from diagnostics.service import DiagnosticsService
+from diagnostics.settings import Settings
+from diagnostics.store import SQLiteStore
+
+END = "2026-10-27T08:30"
+
+
+def red_report():
+    st = Settings()
+    svc = DiagnosticsService(FakeSource(st.rules, st.schema, END + ":00+11:00", n_sites=20), st, SQLiteStore(":memory:"))
+    run = svc.screen(END)["run_id"]
+    site = next(s for s in svc.store.get_run(run)["payload"]["sites"] if s["category"] == "red")
+    return svc, run, site, svc.diagnose(run, site["site"])
+
+
+class StubLLM:
+    model = "stub"
+
+    def __init__(self, make):
+        self.make = make
+
+    def complete(self, system, user):
+        return json.dumps(self.make(json.loads(user)))
+
+
+def good(user):
+    """Cites the first volume fact and copies its numbers."""
+    fact = next(f for f in user["facts"] if " volume: " in f and "outside its normal range" in f)
+    k = fact.split(":")[0]
+    nums = re.findall(r"\d+(?:\.\d+)?", fact.split(": ", 1)[1])[:2]
+    return {"what_the_data_show": f"Volume was {nums[0]} veh/30 min against a usual {nums[1]} [{k}].",
+            "most_likely": {"category": user["code_assessment"]["most_likely"], "summary": "Demand rose on one approach",
+                            "confidence": "Medium", "reasoning": f"The volume rose well above its usual value [{k}]."},
+            "alternatives": [{"category": "event", "why_less_likely": f"Only one approach changed [{k}]."}],
+            "checks": [{"action": "Verify the phase calls on the approach in SCATS History.", "facts": [k]}],
+            "agrees_with_code": True, "difference": ""}
+
+
+class LLMDiagnosisTests(unittest.TestCase):
+    def setUp(self):
+        self.svc, self.run, self.site, self.r = red_report()
+
+    def test_facts_are_numbered_from_the_saved_report(self):
+        numbered, code = lld.facts(self.site, self.r)
+        self.assertTrue(numbered[0].startswith("E1: "))
+        self.assertTrue(any(" volume: " in f for f in numbered))
+        self.assertEqual(code["most_likely"], self.r["templates"]["D001"]["evidence"]["readings"][0]["key"])
+
+    def test_a_cited_answer_with_copied_numbers_passes(self):
+        x = lld.diagnose(StubLLM(good), self.site, self.r)
+        self.assertEqual(x["problems"], [])
+        self.assertTrue(x["agrees"])
+
+    def test_bad_answers_are_caught(self):
+        def bad(user):
+            a = good(user)
+            a["most_likely"]["reasoning"] = "The higher volume was caused by an event. It reached 999 vehicles [E999]."
+            a["checks"] = [{"action": "Set the green to 40 s.", "facts": []}] * 4
+            return a
+        problems = " | ".join(lld.diagnose(StubLLM(bad), self.site, self.r)["problems"])
+        for expected in ("cites facts that do not exist: E999", "without a cited fact", "numbers not in the evidence",
+                         "states a cause", "4 checks", "allowed verb"):
+            self.assertIn(expected, problems)
+
+    def test_audit_writes_the_side_by_side_pages(self):
+        self.svc.llm = StubLLM(good)
+        with tempfile.TemporaryDirectory() as d:
+            batch = report_audit.run(self.svc, [("AM", END)], d, amber_speed=False, progress=lambda *_: None,
+                                     llm_diagnosis=True)
+            page = (batch / "am" / "llm_diagnosis.md").read_text(encoding="utf-8")
+            self.assertIn("### A. Current report", page)
+            self.assertIn("### B. LLM diagnosis (passed the checks)", page)
+            self.assertIn("LLM diagnosis experiment", (batch / "summary.md").read_text(encoding="utf-8"))
+            self.assertIn("llm_diagnosis.html", (batch / "index.html").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

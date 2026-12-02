@@ -299,8 +299,11 @@ def cmd_audit_reports(args):
     from diagnostics.local import report_audit
     svc = make_service(args, fake=args.fake)
     periods = report_audit.parse_periods(args.end)
+    if args.llm_diagnosis and svc.llm is None:
+        print("--llm-diagnosis needs the LLM (OPENAI_API_KEY and OPENAI_MODEL in .env).")
+        return 1
     batch = report_audit.run(svc, periods, args.out_dir, amber_speed=not args.no_amber_speed, resume=args.resume,
-                             rescreen=args.rescreen, persistence=args.persistence)
+                             rescreen=args.rescreen, persistence=args.persistence, llm_diagnosis=args.llm_diagnosis)
     print("Saved:", batch)
     return 0
 
@@ -633,6 +636,9 @@ def main(argv=None) -> int:
     p.add_argument("--persistence", action="store_true",
                    help="first screen the previous 4 weeks and the 2 earlier periods, so the Red diagnoses can say "
                         "whether the condition recurs (slower the first time; stored runs are reused)")
+    p.add_argument("--llm-diagnosis", action="store_true",
+                   help="experiment: beside every Red report, the LLM's own diagnosis from the numbered facts of the "
+                        "same click, verified by code (one more LLM call per Red site; <period>/llm_diagnosis.html)")
     p.add_argument("--fake", action="store_true", help="use the demo store")
     p.add_argument("--sites", type=int, default=48)
     p.add_argument("--out-dir", default=str(ROOT / "out"))
