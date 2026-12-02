@@ -40,7 +40,7 @@ a second opinion that you may disagree with (say why in one sentence). Explanati
 - other: anything else, named in the summary
 
 Rules:
-- Cite the facts behind every claim as [E3]; every sentence of the reasoning cites at least one fact.
+- Cite the facts behind every claim as [E3], at the end of each sentence.
 - Copy numbers from the facts; do not compute new ones.
 - A value outside its normal range is unusual, not a fault. Never state a cause as certain: no "caused", "because
   of", "due to", "proves"; write "is consistent with", "suggests", "points to".
@@ -53,8 +53,8 @@ Rules:
 Return JSON only:
 {"what_the_data_show": "at most 3 sentences with citations",
  "most_likely": {"category": "<key>", "summary": "at most 15 words", "confidence": "High|Medium|Low",
-                 "reasoning": "at most 4 sentences with citations"},
- "alternatives": [{"category": "<key>", "why_less_likely": "one sentence with citations"}],
+                 "reasoning": "at most 3 sentences with citations"},
+ "alternatives": [{"category": "<key>", "why_less_likely": "one sentence of at most 20 words with citations"}],
  "checks": [{"action": "...", "facts": ["E3"]}],
  "agrees_with_code": true,
  "difference": "one sentence when you disagree with the code's assessment, else empty"}"""
@@ -177,9 +177,11 @@ def validate(answer: dict | None, numbered: list[str]) -> list[str]:
     missing = sorted(i for i in cited if not 1 <= i <= len(numbered))
     if missing:
         problems.append("cites facts that do not exist: " + ", ".join(f"E{i}" for i in missing))
-    uncited = [s for s in re.split(r"(?<=[.!?])\s+", ml.get("reasoning") or "") if s.strip() and not CITE.search(s)]
-    if uncited:
-        problems.append(f"{len(uncited)} reasoning sentence(s) without a cited fact")
+    # each part cites facts (review of 2 Dec 2026: a rule per sentence rejected 215 of 307 answers for style only;
+    # every number is still checked against the facts below)
+    for part, text in (("what the data show", answer.get("what_the_data_show")), ("reasoning", ml.get("reasoning"))):
+        if not CITE.search(str(text or "")):
+            problems.append(f"{part} cites no fact")
     plain = {"text": CITE.sub("", " ".join(texts))}
     problems += [p for p in llm_mod.check(plain, ["text"], llm_mod.allowed_numbers(numbered)) if not p.startswith("missing")]
     whole = " ".join(texts)
@@ -206,6 +208,12 @@ def diagnose(llm, site: dict, r: dict) -> dict:
         return {"facts": numbered, "code": code, "answer": None, "raw": None,
                 "problems": [f"LLM call failed ({type(exc).__name__})"], "agrees": None}
     answer = llm_mod.parse_json(raw)
+    if answer is None:                                  # 10 of 307 were broken JSON: one retry
+        try:
+            raw = llm.complete(SYSTEM + "\nReturn one valid JSON object only.", user)
+            answer = llm_mod.parse_json(raw)
+        except Exception:  # noqa: BLE001
+            pass
     problems = validate(answer, numbered)
     top = ((answer or {}).get("most_likely") or {}).get("category")
     return {"facts": numbered, "code": code, "answer": answer, "raw": raw if answer is None else None,

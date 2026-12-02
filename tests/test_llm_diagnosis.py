@@ -67,9 +67,16 @@ class LLMDiagnosisTests(unittest.TestCase):
             a["checks"] = [{"action": "Set the green to 40 s.", "facts": []}] * 4
             return a
         problems = " | ".join(lld.diagnose(StubLLM(bad), self.site, self.r)["problems"])
-        for expected in ("cites facts that do not exist: E999", "without a cited fact", "numbers not in the evidence",
+        for expected in ("cites facts that do not exist: E999", "numbers not in the evidence",
                          "states a cause", "4 checks", "allowed verb"):
             self.assertIn(expected, problems)
+
+    def test_a_reasoning_without_any_citation_fails(self):
+        def bare(user):
+            a = good(user)
+            a["most_likely"]["reasoning"] = "The approach is busier than usual."
+            return a
+        self.assertIn("reasoning cites no fact", lld.diagnose(StubLLM(bare), self.site, self.r)["problems"])
 
     def test_audit_writes_the_side_by_side_pages(self):
         self.svc.llm = StubLLM(good)
