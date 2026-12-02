@@ -277,6 +277,13 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
                      f"{OPPOSITE} for {'that approach' if len(a1) == 1 else 'those approaches'}.")
     # Review of 1 Dec 2026 (reports too long): the findings only. The quarter-hour timing, the phase shares and the
     # subsystem state are in the supporting evidence and enter the reading's points where they discriminate.
+    # caveats the LLM must keep (kept_points): stated here, since the other readings are now named only (1 Dec 2026)
+    for d in ev.get("tolerated_detectors") or []:
+        shown.append(f"Detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes, so the volume "
+                     "of its approach may be under-counted.")
+    for m in ev.get("mapping_checks") or []:
+        shown.append(f"The usual {m['measure']} of {'100%' if m['measure'] == 'green share' else '0'} on {m['approach']} "
+                     "points to the mapping rather than to operation.")
     if rd_mod.control_sentence(ev.get("control"), brief=True):
         shown.append(rd_mod.control_sentence(ev.get("control"), brief=True))
     from ..persistence import sentence as history_sentence
@@ -407,8 +414,9 @@ Use only the evidence JSON and the draft answer. The evidence has a table of rea
 code with a strength of evidence; the first one is the most likely reading. Rules:
 - The diagnosis is returned in three parts, without their labels (the code adds them): what_the_data_show,
   most_likely_reading (starting with the name of the first reading, e.g. "Green given to ..."), other_readings.
-  * What the data show: the findings in the draft, most important first. At most three sentences; no quarter-hour
-    values and no phase-by-phase shares here (they are in the supporting evidence).
+  * What the data show: the findings in the draft, most important first. At most three sentences, plus the draft's
+    detector or mapping caveat when it has one (keep it); no quarter-hour values and no phase-by-phase shares here
+    (they are in the supporting evidence).
   * Most likely reading: name the first reading exactly as written in the table (e.g. "green given to other
     phases") and explain it from its points "for", connecting them in time order where the evidence allows (e.g. the
     volume rose in the first quarter-hour, then the cycle varied and the green moved in the second). Mention its

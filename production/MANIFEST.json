@@ -41,7 +41,7 @@
     "subsystems.py": "c6702712a030c902f4a79fc8b89a8458507253cf17b192e85d9a62e1ca58167a",
     "templates/__init__.py": "878f67d235883ef44246e5b6a41d03985d6641496bbea59100618f81929a2670",
     "templates/catalog.json": "ae55405c8a8801b2205cc6033903e1bc3d6b8afcfc7e1ca5791fe4eaea52dafe",
-    "templates/d001.py": "57af470073e70532c0a9afcd616981bd283bc83d8bb3051adb4c915402c6663a",
+    "templates/d001.py": "8eb82d5a88e8a13ca953d160f666080c4c73aa2c736b3e18024b5a451c1a346a",
     "templates/d002.py": "69eecae3f15978e16846d22fb28cb02623301f73281a7c1dc47dde46abbfa57d",
     "templates/readings.py": "e3dc5e154ddfa2abe6eb2b8d5bba9a5827050be132500bf4cbaab87fac28ac81",
     "timewin.py": "53d18a00218b96f004cf2bd6672761bd471e832423517069abfcfe04bf851ff8",

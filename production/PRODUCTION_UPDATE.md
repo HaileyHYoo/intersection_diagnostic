@@ -252,3 +252,8 @@ unchanged; only wording and layout change.
 | TomTom "Against usual" | Every approach, with percentages ("6900% higher" against a usual near 0, 91 of 307 reports) | The SCATS-identified approaches and the whole junction, "now (usual …)", no percentages; the other approaches are in the table. `report.LABELS` has "Against usual:" |
 | History | Also listed unscreened earlier periods | Only the screened ones |
 | Local report tables | Every approach | The rows outside their range; the others named in one line |
+
+Follow-up (2 Dec 2026, second run of the same six periods): the report median fell from about 1,100 to about 740 words
+(diagnosis 310 → 185, "What the data show" 160 → 85, other readings 60 → 17, checks ≤ 3); no LLM answer shown says a
+lower volume rose (6 were caught and replaced by the code wording). The detector under-count and mapping caveats are now
+stated in "What the data show": naming the other readings only had dropped them from the draft (58 LLM answers rejected).

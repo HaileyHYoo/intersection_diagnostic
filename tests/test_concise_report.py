@@ -15,6 +15,17 @@ class ConciseReportTests(unittest.TestCase):
         self.assertTrue(any("rose" in p for p in d001.contradictions(bad, ev)))
         self.assertEqual(d001.contradictions(good, ev), [])
 
+    def test_detector_caveat_is_in_the_draft(self):
+        """Review of 2 Dec 2026: with the other readings named only, the draft lost the detector caveat the LLM must
+        keep, and 58 LLM answers were rejected for it; it is now stated in "What the data show"."""
+        from tests import site_4864 as s
+        ev = d001.evidence(s.SITE, {"local": "p"}, s.DETAIL, None, None)
+        ev["tolerated_detectors"] = [{"detector": "3", "count_60min": 4, "threshold": 10}]
+        w = d001.written(ev)
+        self.assertIn("Detector 3 counted fewer than 10 vehicles in 60 minutes, so the volume of its approach may be "
+                      "under-counted.", w["diagnosis"].split("\n")[0])
+        self.assertEqual(d001.kept_points(w, ev), [])
+
     def test_tomtom_against_usual_has_no_percentage(self):
         """A usual near 0 gave "6900% higher" in 91 of 307 reports; now the usual value is given instead."""
         self.assertEqual(d002._vs(7.0, 0.1, " s"), "7.0 s (usual 0.1 s)")
