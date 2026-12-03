@@ -181,8 +181,11 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
         s = _speed_worse(r, c, c["speed_ratio"])
         if (q or s) and v["now"] <= v["usual"] * (1 + c["volume_not_higher_pct"] / 100):
             add("road_worse_without_demand", label,
-                f"{label} carried no more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min) while "
-                f"{_road_text(r, q, s)}: throughput was limited by something other than demand (a queue from downstream, "
+                (f"{label} carried no more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min) while "
+                 if v["now"] <= v["usual"] else
+                 f"{label} carried about as many vehicles as usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min, "
+                 f"{100 * (v['now'] / v['usual'] - 1):+.0f}%) while ")
+                + f"{_road_text(r, q, s)}: throughput was limited by something other than demand (a queue from downstream, "
                 "works, an incident, or the signal at its capacity).",
                 f"Check {label} for {window}: whether its queue reached back from the downstream junction, and any works, "
                 "lane closure or incident (TomTom queue, cameras, incident log); confirm in SCATS History whether its "
