@@ -37,6 +37,7 @@ a second opinion that you may disagree with (say why in one sentence). Explanati
 - plan: a subsystem decision (cycle, plan or coordination) for the whole subsystem
 - event: unusual demand (incident, event or diversion) that the signal data do not explain
 - data: a data or mapping issue (detector counts, link or phase assignment, reference data)
+- capacity: a capacity limit (a queue from downstream, works, an incident or a cycle at its maximum)
 - other: anything else, named in the summary
 
 Rules:
@@ -44,6 +45,9 @@ Rules:
 - Copy numbers from the facts; do not compute new ones.
 - A value outside its normal range is unusual, not a fault. Never state a cause as certain: no "caused", "because
   of", "due to", "proves"; write "is consistent with", "suggests", "points to".
+- Facts starting "Relation:" relate two measures (e.g. a queue that doubled on an approach whose volume did not
+  rise): they separate a real problem from SCATS adapting to demand, so weigh them first. Facts starting "Within
+  usual:" say what did not change; use them. Read "demand" only when some approach carried more vehicles than usual.
 - Weigh the evidence: quarter-hour timing, which approaches gained or lost green, the subsystem's saturation and
   cycle, the history at this time, TomTom delay and queue against their usual values, and data caveats.
 - Checks: at most 3, the most useful first, each starting with Verify, Check, Review, Confirm, Compare, Investigate
@@ -126,6 +130,12 @@ def facts(site: dict, r: dict) -> tuple[list[str], dict]:
     from ..persistence import sentence as history
     if history(ev.get("persistence")):
         add(history(ev.get("persistence")))
+    # relations between measures and what did not change (patterns.py, 3 Dec 2026): the LLM had every number but no
+    # fact relating them, and read most of these sites as demand
+    for pt in ev.get("patterns") or []:
+        add("Relation: " + pt["fact"])
+    if ev.get("usual_facts"):
+        add("Within usual: " + "; ".join(ev["usual_facts"]) + ".")
     for d in ev.get("tolerated_detectors") or []:
         add(f"Detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes; the volume of its "
             "approach may be under-counted.")

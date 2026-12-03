@@ -1,0 +1,147 @@
+"""Relations between measures in the Red diagnosis (patterns.py), from cases of the review of 307 Red reports
+(24-29 Nov 2026, reviewed 3 Dec 2026). Values copied from the audit; the sites are reduced to what each case needs."""
+import unittest
+
+from diagnostics import patterns as pt
+from diagnostics.templates import d001
+
+
+def approach(street, bound, now, usual, lo, hi, status="NORMAL", direction=None, link=None):
+    return {"link": link or f"{street[:4].upper()}{bound}", "street": street, "bound": bound, "status": status,
+            "direction": direction, "current": now, "usual": usual, "p_low": lo, "p_high": hi, "n_history": 7,
+            "pct_difference": round(100 * (now - usual) / usual, 2)}
+
+
+def measure(now, usual, lo, hi, status="NORMAL", direction=None):
+    return {"status": status, "direction": direction, "current": now, "usual": usual, "p_low": lo, "p_high": hi,
+            "n_history": 5, "pct_difference": round(100 * (now - usual) / usual, 2)}
+
+
+def site(no, volumes, green=(), cycle=None, stability=None):
+    abnormal = [a for a in volumes if a["status"] == "ABNORMAL"]
+    return {"site": no, "name": f"site {no}", "label": "Red - Needs Attention",
+            "q1": {"status": "ABNORMAL" if abnormal else "NORMAL", "approaches": volumes, "not_evaluated": []},
+            "q2": {},
+            "q3": {"status": "ABNORMAL", "abnormal_count": 2, "components": {
+                "cycle_length": cycle or measure(100.0, 100.0, 98.0, 102.0),
+                "cycle_stability": stability or measure(80.0, 90.0, 88.0, 95.0, "ABNORMAL", "POORER"),
+                "phase_service": {"status": "ABNORMAL" if green else "NORMAL", "approaches": list(green)}}}}
+
+
+def control(no, ds, ds_u, records, at100=0, below=0, above=0, cl=100.0, rl=100.0, cl_u=100.0, single=True):
+    return {"region": "R", "subsystem": 1, "single_site": single, "others": [], "members": [no],
+            "status": {"now": {"ds_mean": ds, "ds_median": ds, "records": records, "ds_at_least_100": at100,
+                               "cl_below_rl": below, "cl_above_rl": above, "cl_with_rl": 0, "cl_mean": cl,
+                               "rl_mean": rl, "cl_min": cl, "cl_max": cl, "cl_sd": 0.0, "critical_site": no},
+                       "usual": {"ds_mean": ds_u, "ds_median": ds_u, "cl_mean": cl_u, "cl_sd": 0.0}}}
+
+
+def road(rows):
+    """rows: {label: (queue, usual queue, speed, usual speed)}"""
+    tt = {"approaches": [{"approach": k, "on_site": True, "link": "x", "queue_adequate": q is not None,
+                          "queue_mean_m": q, "control_delay_s": None, "usual": {"queue_mean_m": qu}}
+                         for k, (q, qu, _, _) in rows.items()]}
+    ls = {"approaches": [{"approach": k, "speed_kmh": s, "reference_kmh": su} for k, (_, _, s, su) in rows.items()
+                         if s is not None]}
+    return {"tomtom": tt, "link_speed": ls}
+
+
+def keys(ev):
+    return [p["key"] for p in ev["patterns"]]
+
+
+class PatternTests(unittest.TestCase):
+    def test_4449_queue_doubled_where_volume_was_usual(self):
+        """Albert / Simpson Street, Tue 24 Nov 08:00: the Red was on Albert Street [E]; the problem was on [W]."""
+        s = site("4449", [approach("Albert Street", "W", 344, 359, 348, 375.2),
+                          approach("Albert Street", "E", 117, 78, 68.2, 84.4, "ABNORMAL", "HIGH")])
+        ev = d001.evidence(s, {"local": "p"}, road=road({"Albert Street [W]": (112.0, 62.0, 13.7, 19.3)}))
+        p = ev["patterns"][0]
+        self.assertEqual((p["key"], p["reading"], p["approach"]), ("road_worse_without_demand", "capacity",
+                                                                    "Albert Street [W]"))
+        self.assertIn("Albert Street [W] carried no more vehicles than usual (344 against 359 veh/30 min) while its "
+                      "TomTom mean queue was 112 m against a usual 62 m and its link speed 13.7 km/h against a usual "
+                      "19.3 km/h", p["fact"])
+        w = d001.written(ev)
+        self.assertIn("throughput was limited by something other than demand", w["diagnosis"].split("\n")[0])
+        self.assertTrue(w["suggested_checks"][0].startswith("Check Albert Street [W] for the period: whether its queue "
+                                                            "reached back from the downstream junction"))
+        self.assertEqual(d001.kept_points(w, ev), [])
+
+    def test_4881_saturated_with_lower_volumes_is_a_capacity_limit_not_demand(self):
+        """City Road / Power Street: DS 127 (usual 114), cycle below required in 15 of 15 records, volumes lower."""
+        s = site("4881", [approach("City Road", "SW", 646, 757, 712, 813, "ABNORMAL", "LOW"),
+                          approach("Power Street", "NW", 408, 471, 443, 522, "ABNORMAL", "LOW")])
+        ev = d001.evidence(s, {"local": "p"}, control=control("4881", 127, 114, 15, at100=15, below=15, cl=120.6,
+                                                               rl=136.9, cl_u=120.0))
+        self.assertEqual(keys(ev), ["saturated_below_required"])
+        self.assertTrue(ev["demand_not_rising"])
+        self.assertEqual(ev["readings"][0]["key"], "capacity")
+        self.assertNotIn("demand", [r["key"] for r in ev["readings"][:1]])
+
+    def test_314_fewer_counts_with_more_saturation_is_read_as_data(self):
+        s = site("314", [approach("Springvale Road", "N", 206, 390, 364, 432, "ABNORMAL", "LOW"),
+                         approach("Reynolds Road", "E", 677, 658, 599, 686)],
+                 cycle=measure(83.0, 73.0, 60.0, 76.0, "ABNORMAL", "HIGH"))
+        ev = d001.evidence(s, {"local": "p"}, control=control("314", 92, 77, 24, cl=78, rl=78, cl_u=70),
+                           road=road({"Springvale Road [N]": (None, None, 46.2, 51.2)}))
+        self.assertEqual(keys(ev), ["counts_vs_saturation"])
+        self.assertEqual(ev["readings"][0]["key"], "data")
+        self.assertTrue(d001.written(ev)["suggested_checks"][0].startswith("Verify the detectors of Springvale Road [N]"))
+
+    def test_2958_cycle_halved_with_saturation_unchanged(self):
+        s = site("2958", [approach("Huntingdale Road", "S", 234, 271, 243, 300, "ABNORMAL", "LOW")],
+                 cycle=measure(56.5, 114.1, 84.0, 130.0, "ABNORMAL", "LOW"))
+        ev = d001.evidence(s, {"local": "p"}, control=control("2958", 38, 38, 33, cl=58, rl=58, cl_u=116))
+        self.assertEqual(keys(ev), ["cycle_without_demand"])
+        self.assertIn("The cycle was 56.5 s against a usual 114.1 s while the degree of saturation did not change "
+                      "(mean 38 against a usual 38): the cycle change did not come from demand.", ev["patterns"][0]["fact"])
+        self.assertEqual(ev["readings"][0]["key"], "plan")
+
+    def test_4626_cycle_held_below_required(self):
+        s = site("4626", [approach("Park Road", "E", 232, 275, 247, 304, "ABNORMAL", "LOW")],
+                 cycle=measure(92.0, 140.0, 125.0, 145.0, "ABNORMAL", "LOW"))
+        ev = d001.evidence(s, {"local": "p"}, control=control("4626", 98, 82, 23, at100=11, below=18, cl=78.4, rl=87.3,
+                                                               cl_u=140.0, single=False))
+        self.assertEqual(keys(ev), ["cycle_held_below_required"])
+
+    def test_a_volume_rise_with_its_queue_is_adaptation_and_fires_nothing(self):
+        s = site("3110", [approach("Brunswick Road", "W", 342, 300, 292, 325, "ABNORMAL", "HIGH"),
+                          approach("Brunswick Road", "E", 593, 610, 590, 629)])
+        ev = d001.evidence(s, {"local": "p"}, road=road({"Brunswick Road [W]": (60.0, 50.0, 26.0, 25.0)}))
+        self.assertEqual(ev["patterns"], [])
+        self.assertFalse(ev["demand_not_rising"])
+
+    def test_switched_off(self):
+        s = site("4449", [approach("Albert Street", "W", 344, 359, 348, 375.2)])
+        ev = d001.evidence(s, {"local": "p"}, road=road({"Albert Street [W]": (112.0, 62.0, 13.7, 19.3)}),
+                           rules={"patterns": {"enabled": False}})
+        self.assertEqual(ev["patterns"], [])
+
+
+class OppositeSentenceTests(unittest.TestCase):
+    def test_sentence_follows_the_directions(self):
+        """Review of 3 Dec 2026: "Less green ... while its volume is higher" was printed where the volume was lower and
+        the green higher (12 of 56 reports, e.g. City Road [SW] at 4881)."""
+        green = [approach("City Road", "SW", 78.2, 70.0, 70.5, 77.5, "ABNORMAL", "HIGH")]
+        s = site("4881", [approach("City Road", "SW", 646, 757, 712, 813, "ABNORMAL", "LOW")], green)
+        shown = d001.findings(d001.evidence(s, {"local": "p"}))[0]
+        self.assertIn("More green to City Road [SW] while its volume is lower is the opposite of a demand response for "
+                      "that approach.", shown)
+        self.assertNotIn("Less green to City Road [SW]", shown)
+
+
+class UsualFactsTests(unittest.TestCase):
+    def test_what_did_not_change_is_said(self):
+        s = site("4449", [approach("Albert Street", "W", 344, 359, 348, 375.2),
+                          approach("Albert Street", "E", 117, 78, 68.2, 84.4, "ABNORMAL", "HIGH")],
+                 cycle=measure(160.1, 159.8, 159.2, 160.5))
+        ev = d001.evidence(s, {"local": "p"}, control=control("4449", 82, 77, 22, cl=159.7, rl=147.9, cl_u=160.2))
+        self.assertEqual(ev["usual_facts"], ["cycle length (160.1 s against 159.8 s)",
+                                             "the degree of saturation (mean 82 against 77)"])
+        self.assertIn("Within usual: cycle length (160.1 s against 159.8 s) and the degree of saturation (mean 82 "
+                      "against 77).", d001.findings(ev)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -142,6 +142,30 @@ Every category is returned to the host, and the UI decides what to draw. A click
   - Findings on the same approach are connected (an association, not proof of cause); findings on different approaches are reported separately.
   - **Supporting Evidence** — the measurements behind the findings (current, usual, range, difference). A measure that is simply normal is left to the tables.
   - **Suggested Engineering Checks** — numbered in order of priority, verifying signal behaviour, phase service and coordination: (1) phase service against demand on an approach with both findings, the opposite-direction case first; (2) whether a cycle change was adaptive or a plan / coordination change (plan, subsystem cycle, linking and offsets); (3) phase service on approaches without a traffic finding; (4) cycle-by-cycle stability; (5) incidents, events or diversions for a volume change without a signal finding.
+- **Relations between measures (3 Dec 2026, `patterns.py`).** When volume rises, SCATS lengthens the cycle and gives
+  more green, and queues grow a little: that is adaptation. The sites worth an engineer's time are those whose measures
+  move against each other. Before the readings are scored, code tests eight relations, each only when every value it
+  compares was read (SCATS, subsystem status, TomTom delay and queue with their usual values, link speed):
+
+  | Relation | Condition (defaults, `rules.json` "patterns") | Reading supported |
+  |---|---|---|
+  | Road users worse without a demand rise | volume ≤ usual + 5% and TomTom queue ≥ 1.5 × usual and +50 m, or link speed ≤ 0.75 × usual | capacity limit |
+  | Saturated, cycle below required | the site's own DS ≥ usual + 5, ≥ 100 in half the records, cycle ≥ 3 s below required in half | capacity limit |
+  | Demand reached capacity | volume > usual + 5% and queue ≥ 2 × usual and +100 m, or speed ≤ 0.7 × usual | response to demand |
+  | Cycle without demand | cycle ≥ 15 s or 20% from usual, DS within 5 of usual | subsystem decision |
+  | Cycle held below required | DS ≥ usual + 10, cycle below required in half the records, active cycle no longer than usual | subsystem decision |
+  | Green against its phase group | green ≥ 5 pp from usual against a volume gap ≥ 15% between the group and the other approaches (not with mixed splits or a range ≥ 40 pp) | local controller response |
+  | Counts against saturation | volume ≥ 30% and ≥ 40 veh lower, the site's own DS ≥ 10 higher, link speed within 10% of usual | data issue |
+  | Counts against road data | volume ≥ 60% lower with usual speed and no longer queue; or ≥ 30% and ≥ 100 veh higher with queue ≤ half and lower delay | data issue |
+
+  Each relation is one sentence in "What the data show", ending with its conclusion after a colon (kept word for word
+  by the LLM), weighs 3 in the readings' score, counts against "a response to demand" when demand did not rise, and
+  brings its own check, which comes first. A reading "a capacity limit (a queue from downstream, works, an incident or
+  a cycle at its maximum)" is added to the catalogue. "A response to demand" has a point against it when no assessed
+  approach carried more vehicles than usual. "Within usual:" names up to three measures that did not change where
+  that matters (cycle length, the degree of saturation, the volume of approaches sharing phases with a phase-service
+  finding). The opposite-direction sentence is worded from each approach's own directions, and is not written for an
+  approach whose phases also serve a busier approach, or whose phase group has a relation.
 - **LLM wording.** The LLM may re-word that answer. The re-worded answer is used only when all three hold:
   - It is the requested JSON.
   - Every number in it appears in the evidence.

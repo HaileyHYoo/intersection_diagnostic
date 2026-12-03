@@ -257,3 +257,26 @@ Follow-up (2 Dec 2026, second run of the same six periods): the report median fe
 (diagnosis 310 → 185, "What the data show" 160 → 85, other readings 60 → 17, checks ≤ 3); no LLM answer shown says a
 lower volume rose (6 were caught and replaced by the code wording). The detector under-count and mapping caveats are now
 stated in "What the data show": naming the other readings only had dropped them from the draft (58 LLM answers rejected).
+
+## 17. Update of 3 Dec 2026: relations between measures in the Red diagnosis
+
+The 307 Red reports of 24-29 Nov 2026 were read one by one. 77 (25%) showed measures moving against each other: road
+users worse with no demand rise (27), a control decision demand does not explain (34), counts contradicting
+saturation or road data (9), demand that reached capacity (7). The code reading called most of them "a response to
+demand", and none of the nine count contradictions "data"; the checks were the same three generic ones at most sites;
+the sentence "Less green to X while its volume is higher" was wrong in 12 of 56 reports (the volume was lower and the
+green higher). Changes:
+
+| Part | Change |
+|---|---|
+| `diagnostics/patterns.py` (new) | Eight relations between measures (METHOD.md §8), thresholds in `rules.json` "patterns" (`enabled` switches them off). On the saved 307 cases they fire at 74 of the 77 sites above and at 5 of the other 230 |
+| Readings | New reading `capacity`. A relation weighs 3 and supports its reading; "a response to demand" gets a point against when demand did not rise; the "cycle below required" point goes to capacity when demand did not rise |
+| What the data show | One sentence per relation (conclusion kept word for word by the LLM, `kept_points`), then "Within usual: …" (what did not change); the opposite-direction sentence worded from each approach's own directions |
+| Checks | The relations' checks first (at most two), then the readings' checks; the demand check no longer names "the busier approaches" when none is busier |
+| Service | TomTom values are read once, before D001 (`d002.measure`), and passed to D002 (`d002.run(..., measured)`) |
+| Local report tables | Every approach row again (`compact_tables(all_rows=True)`); the contract's evidence items already listed every approach |
+| LLM diagnosis experiment | The relations and "Within usual" are numbered facts; category `capacity` added |
+
+Contract and categories are unchanged. `rules.json` has the new "patterns" block (configuration version changes; the
+baseline version does not). The thresholds are engineering judgement for the methodology owner to confirm.
+

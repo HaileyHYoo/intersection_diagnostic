@@ -16,6 +16,7 @@ from ..stats import ABNORMAL
 
 CATALOGUE = {          # key: the exact name used in the text (checked in an LLM wording)
     "data": "a data or mapping issue",
+    "capacity": "a capacity limit (a queue from downstream, works, an incident or a cycle at its maximum)",
     "other_phases": "a local controller response (phase extensions, skips or pedestrian calls)",
     "demand": "a response to demand",
     "plan": "a subsystem decision (cycle, plan or coordination)",
@@ -442,11 +443,20 @@ SPECIFIC = re.compile("|".join([
     r"degree of saturation was higher than usual", r"\(usually \d+% of records\)", r"followed the required cycle",
     r"above the required cycle", r"below the required cycle", r"fit no single split", r"same cycle as", r"cycle change is shared by",
     r"kept its usual cycle", r"ran the usual cycle", r"stayed at its usual level", r"changed between the quarter-hours",
-    r"usual green share of 100%", r"usual volume of 0", r"is concentrated in", r"did not change \("]))
+    r"usual green share of 100%", r"usual volume of 0", r"is concentrated in", r"did not change \(",
+    r"no assessed approach carried more vehicles than usual", r"while its demand did not rise"]))
+
+
+# A relation between measures (patterns.py, review of 3 Dec 2026) is the strongest kind of point: it is what separates
+# a real problem from SCATS adapting to demand.
+RELATION = re.compile("|".join([
+    r"did not come from demand", r"ran out of capacity", r"limited by something other than demand",
+    r"reached the approach's capacity", r"held below what the saturation called for", r"moved against demand",
+    r"not of less traffic", r"a closure upstream or a detector", r"points to the counts"]))
 
 
 def weight(point: str) -> int:
-    return 2 if SPECIFIC.search(point) else 1
+    return 3 if RELATION.search(point) else 2 if SPECIFIC.search(point) else 1
 
 
 def readings(ev: dict) -> list[dict]:
@@ -464,8 +474,11 @@ def readings(ev: dict) -> list[dict]:
     con = {k: [] for k in CATALOGUE}
 
     # demand: phase service or cycle moving with the volume
+    minor = set(ev.get("shared_minor") or [])
     for k, a in service.items():
         own = traffic.get(k)
+        if k in minor:
+            continue                    # its green is set by a busier approach of the same phases
         if own == a["direction"]:
             pro["demand"].append(f"{MORE_LESS[a['direction']][2]} to {k} with {MORE_LESS[own][0]} volume")
         elif own:
@@ -525,7 +538,7 @@ def readings(ev: dict) -> list[dict]:
             else:
                 pro["other_phases"].append(text)
     competing = any("where volume" in x for x in pro["demand"])     # green shown to go to busier approaches
-    a1 = [k for k, a in service.items() if a["direction"] == "LOW" and traffic.get(k) == "HIGH"]
+    a1 = [k for k, a in service.items() if a["direction"] == "LOW" and traffic.get(k) == "HIGH" and k not in minor]
     if a1 and not competing:
         pro["other_phases"].append(f"less green to {_and(a1)} while {'its' if len(a1) == 1 else 'their'} volume is "
                                    f"higher is {OPPOSITE}")
@@ -596,7 +609,7 @@ def readings(ev: dict) -> list[dict]:
                                f"(mean {n['rl_mean']:.1f} s) in {n['cl_above_rl']} of {n['records']} records, so it was "
                                "held by a plan, coordination or a configured minimum rather than by saturation")
         if (n.get("cl_below_rl") or 0) >= 0.3 * n["records"] and n["rl_mean"] >= n["cl_mean"] + 2:
-            pro["demand"].append(f"the active cycle stayed at least 3 s below the required cycle in {n['cl_below_rl']} of "
+            pro["capacity" if ev.get("demand_not_rising") else "demand"].append(f"the active cycle stayed at least 3 s below the required cycle in {n['cl_below_rl']} of "
                                  f"{n['records']} records (active up to {n['cl_max']:.0f} s, required mean "
                                  f"{n['rl_mean']:.1f} s), so saturation called for a longer cycle than it ran, as when "
                                  "the cycle is at its maximum")
@@ -654,6 +667,14 @@ def readings(ev: dict) -> list[dict]:
                                "usual value mixes different operation")
     for label in (view or {}).get("phases_changed", []):
         pro["data"].append(f"the phases serving {label} changed between the quarter-hours")
+
+    # relations between measures (patterns.py): each supports its reading; demand is weakened when it did not rise
+    for p in ev.get("patterns") or []:
+        pro[p["reading"]].append(p["fact"][0].lower() + p["fact"][1:].rstrip("."))
+        if p["reading"] in ("capacity", "data", "plan") and p["key"] != "saturated_below_required":
+            con["demand"].append(f"{p['approach'] or 'the cycle'} changed while its demand did not rise")
+    if ev.get("demand_not_rising") and pro["demand"]:
+        con["demand"].append("no assessed approach carried more vehicles than usual")
 
     tolerated = bool(ev.get("tolerated_detectors"))
     out = []
@@ -722,6 +743,17 @@ def check_for(r: dict, ev: dict, window: str) -> str | None:
         losing = [a["approach"] for a in ev["signal"]["phase_service"]["abnormal_approaches"] if a["direction"] == "LOW"]
         return (f"In SCATS History for {window}, find which phases took the green lost by {_and(losing or service)} and why; if "
                 "it recurs on the same weekday, review those phases' maximum times or the plan selection.")
+    own = [p["check"] for p in ev.get("patterns") or [] if p["reading"] == r["key"]]
+    if own:
+        return own[0].replace("the period", window)
+    if r["key"] == "capacity":
+        return (f"Check for {window} whether the cycle was at its maximum and which phases ran to their maximum, and "
+                "whether a queue reached back from the downstream junction; if it recurs, review the maximum cycle and "
+                "the coordination with the downstream site.")
+    if r["key"] == "demand" and not any(a["direction"] == "HIGH" for a in ev["traffic"]["abnormal_approaches"]):
+        return (f"Confirm in SCATS History for {window} which phases ran to their maximum and how saturated the "
+                "strategic approaches were, and compare with the usual weekday; if it recurs, review whether the plan's "
+                "maximums and splits fit the demand.")
     if r["key"] == "demand":
         return (f"Confirm in SCATS History for {window} that the phases serving the busier approaches reached their "
                 "maximum in most cycles and how saturated their strategic approaches were; if the higher demand "

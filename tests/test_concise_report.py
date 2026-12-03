@@ -38,11 +38,18 @@ class ConciseReportTests(unittest.TestCase):
         self.assertEqual(line, "Against usual: City Road [SW] (19 vehicles): control delay 6.9 s (usual 0.0 s), stops per "
                                "vehicle 0.74 (usual 0.63) (usual = median of 8 reference weeks).")   # flagged ones only
 
+    def test_tables_show_every_row_again(self):
+        """Review of 3 Dec 2026: the usual rows are part of the finding (4449 Albert Street [W]: usual volume, queue
+        doubled), so every approach is shown with its values."""
+        tables = [{"title": "Approach volume (veh/30 min)", "columns": ["Approach", "Status"],
+                   "rows": [["A St [N]", "High"], ["B St [E]", "Normal"]]}]
+        self.assertEqual(compact_tables(tables), (tables, []))
+
     def test_tables_keep_the_rows_outside_their_range(self):
         tables = [{"title": "Approach volume (veh/30 min)", "columns": ["Approach", "Status"],
                    "rows": [["A St [N]", "High"], ["B St [E]", "Normal"], ["C St [S]", "Normal"]]},
                   {"title": "Signal operation", "columns": ["Measure", "Status"], "rows": [["Cycle length (s)", "Normal"]]}]
-        shown, notes = compact_tables(tables)
+        shown, notes = compact_tables(tables, all_rows=False)
         self.assertEqual(shown[0]["rows"], [["A St [N]", "High"]])
         self.assertEqual(shown[1]["rows"], [["Cycle length (s)", "Normal"]])
         self.assertEqual(notes, ["Other approaches (volume within its normal range or not assessed): B St [E], C St [S]."])

@@ -1,0 +1,284 @@
+"""Engineering patterns of a Red site: measures that move against each other (review of 3 Dec 2026).
+
+When volume rises, SCATS lengthens the cycle and gives more green, and queues grow a little: that is adaptation, not
+a problem. The review of 307 Red reports (24-29 Nov 2026) found the sites worth an engineer's time were the ones
+whose measures moved against each other, and that neither the code reading nor the LLM found them, because each
+measure was a separate fact. This module states those relations as facts, each with the reading it supports and a
+check that fits it:
+
+  road_worse_without_demand   queue or speed worse on an approach whose volume did not rise     -> capacity
+  saturated_below_required    saturation at 100 or more and the cycle below the required cycle  -> capacity
+  demand_reached_capacity     volume higher and the queue doubled or the speed fell sharply     -> demand
+  cycle_without_demand        the cycle changed with the saturation unchanged                    -> plan
+  cycle_held_below_required   saturation rose, the cycle stayed below the required cycle         -> plan
+  green_against_group         a phase group's green moved against its approaches' demand        -> other_phases
+  counts_vs_saturation        fewer vehicles counted while the site's own saturation rose       -> data
+  counts_vs_road              the count moved strongly while the road data show the opposite    -> data
+
+Thresholds are in rules.json "patterns" (defaults below); a pattern needs every value it compares, so a site without
+TomTom, link speed or subsystem data simply fires fewer patterns.
+"""
+from __future__ import annotations
+
+from .names import approach_label
+from .stats import ABNORMAL, INSUFFICIENT
+
+DEFAULTS = {
+    "enabled": True,
+    "volume_not_higher_pct": 5,          # "did not rise": at most 5% above usual
+    "queue_ratio": 1.5, "queue_rise_m": 50,
+    "speed_ratio": 0.75, "speed_min_usual_kmh": 10,
+    "capacity_queue_ratio": 2.0, "capacity_queue_rise_m": 100, "capacity_speed_ratio": 0.7,
+    "saturated_share": 0.5, "below_required_share": 0.5, "ds_rise": 5, "ds_rise_held": 10,
+    "cycle_change_s": 15, "cycle_change_pct": 20, "ds_unchanged": 5,
+    "green_pp": 5, "group_volume_gap_pct": 15,
+    "count_drop_pct": 30, "count_drop_veh": 40, "count_collapse_pct": 60, "speed_usual_tolerance": 0.1,
+    "count_rise_pct": 30, "count_rise_veh": 100, "queue_fell_ratio": 0.5,
+    "min_volume": 50,
+}
+READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
+           "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
+           "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data"}
+
+
+def settings(rules: dict | None) -> dict:
+    return {**DEFAULTS, **((rules or {}).get("patterns") or {})}
+
+
+def _f(x, d=0):
+    return f"{x:.{d}f}"
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def volumes(site: dict) -> dict[str, dict]:
+    """{approach: {now, usual, status, direction}} for every assessed approach (normal ones included)."""
+    out = {}
+    for a in site["q1"]["approaches"]:
+        if a.get("current") is None or a.get("usual") is None or a["status"] == INSUFFICIENT:
+            continue
+        out[approach_label(a)] = {"now": float(a["current"]), "usual": float(a["usual"]), "status": a["status"],
+                                  "direction": a.get("direction")}
+    return out
+
+
+def road(tomtom: dict | None, link_speed: dict | None) -> dict[str, dict]:
+    """{approach: queue now/usual, delay now/usual, vehicles, speed now/usual} from D002's measure and link speed."""
+    out: dict[str, dict] = {}
+    for a in (tomtom or {}).get("approaches") or []:
+        if not a.get("on_site", True) or not a.get("link"):
+            continue
+        u = a.get("usual") or {}
+        r = out.setdefault(a["approach"], {})
+        if a.get("queue_adequate") and a.get("queue_mean_m") is not None and u.get("queue_mean_m") is not None:
+            r.update(queue=a["queue_mean_m"], queue_usual=u["queue_mean_m"])
+        if a.get("control_delay_s") is not None and u.get("control_delay_s") is not None:
+            r.update(delay=a["control_delay_s"], delay_usual=u["control_delay_s"], vehicles=a.get("vehicles"))
+    for a in (link_speed or {}).get("approaches") or []:
+        if a.get("speed_kmh") is not None and a.get("reference_kmh") is not None:
+            out.setdefault(a["approach"], {}).update(speed=a["speed_kmh"], speed_usual=a["reference_kmh"])
+    return out
+
+
+def phase_sets(site: dict, view: dict | None) -> dict[str, str]:
+    """{approach: phases serving it}: IntersectionPerfApproach "Phases" when read, otherwise approaches with the same
+    current and usual green share are taken as one phase group."""
+    if view and view.get("phases"):
+        return dict(view["phases"])
+    out = {}
+    for a in site["q3"]["components"]["phase_service"]["approaches"]:
+        if a.get("current") is not None:
+            out[approach_label(a)] = f"share {round(a['current'], 1)}/{round(a['usual'], 1) if a.get('usual') is not None else '-'}"
+    return out
+
+
+def _queue_worse(r: dict, c: dict, ratio: float, rise: float) -> bool:
+    return "queue" in r and r["queue"] >= ratio * r["queue_usual"] and r["queue"] - r["queue_usual"] >= rise
+
+
+def _speed_worse(r: dict, c: dict, ratio: float) -> bool:
+    return "speed" in r and r["speed_usual"] >= c["speed_min_usual_kmh"] and r["speed"] <= ratio * r["speed_usual"]
+
+
+def _speed_usual(r: dict, c: dict) -> bool:
+    return "speed" in r and abs(r["speed"] - r["speed_usual"]) <= c["speed_usual_tolerance"] * r["speed_usual"]
+
+
+def _road_text(r: dict, queue: bool, speed: bool) -> str:
+    bits = []
+    if queue:
+        bits.append(f"its TomTom mean queue was {_f(r['queue'])} m against a usual {_f(r['queue_usual'])} m")
+    if speed:
+        bits.append(f"its link speed {_f(r['speed'], 1)} km/h against a usual {_f(r['speed_usual'], 1)} km/h")
+    return _and(bits)
+
+
+def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | None = None,
+         rules: dict | None = None) -> list[dict]:
+    """[{key, reading, approach, fact, check}] in order of priority (data first, then capacity, control, demand)."""
+    c = settings(rules)
+    if not c["enabled"]:
+        return []
+    vols, rd = volumes(site), road(tomtom, link_speed)
+    ctx = ev.get("control") or {}
+    st = ctx.get("status") or {}
+    n, u = st.get("now") or {}, st.get("usual") or {}
+    own = bool(ctx) and (ctx.get("single_site") or str(n.get("critical_site")) == str(site["site"]))
+    ds_key = "ds_mean" if n.get("ds_mean") is not None and u.get("ds_mean") is not None else "ds_median"
+    ds, ds_u = n.get(ds_key), u.get(ds_key)
+    ds_vals = f"({ds_key[3:]} {_f(ds or 0)} against a usual {_f(ds_u or 0)})"
+    records = n.get("records") or 0
+    window = "the period"
+    out = []
+
+    def add(key, approach, fact, check, **extra):
+        out.append({"key": key, "reading": READING[key], "approach": approach, "fact": fact, "check": check, **extra})
+
+    # ---- data: the count against the site's own saturation, then against the road data
+    for label, v in vols.items():
+        r = rd.get(label, {})
+        drop = v["now"] - v["usual"]
+        pct = 100 * drop / v["usual"] if v["usual"] else 0
+        if (pct <= -c["count_drop_pct"] and -drop >= c["count_drop_veh"] and own and ds is not None and ds_u is not None
+                and ds - ds_u >= 10 and _speed_usual(r, c)):
+            add("counts_vs_saturation", label,
+                f"{label} counted {_f(v['now'])} veh/30 min against a usual {_f(v['usual'])} while the site's own "
+                f"degree of saturation rose {ds_vals} and its link speed was usual ({_f(r['speed'], 1)} against {_f(r['speed_usual'], 1)} "
+                "km/h): fewer counted vehicles with more saturation is the pattern of a detector held occupied or "
+                "miscounting, not of less traffic.",
+                f"Verify the detectors of {label}: compare their counts and occupancy for {window} with the usual weekday "
+                "and with the queue at the stop line (a detector held occupied raises the saturation and lowers the "
+                "count); if confirmed, have them repaired and treat this period's volume as unreliable.")
+        elif pct <= -c["count_collapse_pct"] and -drop >= c["count_drop_veh"] and _speed_usual(r, c) \
+                and not _queue_worse(r, c, c["queue_ratio"], c["queue_rise_m"]):
+            add("counts_vs_road", label,
+                f"{label} counted {_f(v['now'])} veh/30 min against a usual {_f(v['usual'])} ({_f(pct)}%) while its "
+                f"link speed was usual ({_f(r['speed'], 1)} against {_f(r['speed_usual'], 1)} km/h) and its queue did "
+                "not grow: a closure upstream or a detector that stopped counting.",
+                f"Verify whether {label} was closed or diverted upstream during {window}; if not, check its detectors' "
+                "counts and occupancy against the usual weekday.")
+        elif (pct >= c["count_rise_pct"] and drop >= c["count_rise_veh"] and "queue" in r and "delay" in r
+              and r["queue"] <= c["queue_fell_ratio"] * r["queue_usual"] and r["delay"] < r["delay_usual"]):
+            add("counts_vs_road", label,
+                f"{label} counted {_f(v['now'])} veh/30 min against a usual {_f(v['usual'])} while its TomTom queue fell "
+                f"({_f(r['queue'])} m against {_f(r['queue_usual'])} m) and its delay fell ({_f(r['delay'], 1)} s against "
+                f"{_f(r['delay_usual'], 1)} s): more counted vehicles with a shorter queue points to the counts or to "
+                "usual weeks that were blocked downstream.",
+                f"Compare the detector counts of {label} for {window} with the usual weekday and with an upstream site; "
+                "check whether the usual weeks were held up downstream (TomTom queue history).")
+
+    # ---- capacity: road users worse without a demand rise; saturation with the cycle below required
+    for label, r in rd.items():
+        v = vols.get(label)
+        if not v or v["now"] < c["min_volume"]:
+            continue
+        q = _queue_worse(r, c, c["queue_ratio"], c["queue_rise_m"])
+        s = _speed_worse(r, c, c["speed_ratio"])
+        if (q or s) and v["now"] <= v["usual"] * (1 + c["volume_not_higher_pct"] / 100):
+            add("road_worse_without_demand", label,
+                f"{label} carried no more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min) while "
+                f"{_road_text(r, q, s)}: throughput was limited by something other than demand (a queue from downstream, "
+                "works, an incident, or the signal at its capacity).",
+                f"Check {label} for {window}: whether its queue reached back from the downstream junction, and any works, "
+                "lane closure or incident (TomTom queue, cameras, incident log); confirm in SCATS History whether its "
+                "phases ran to their maximum; if it recurs, review the coordination with the downstream site.")
+        elif v["now"] > v["usual"] * (1 + c["volume_not_higher_pct"] / 100) and (
+                _queue_worse(r, c, c["capacity_queue_ratio"], c["capacity_queue_rise_m"])
+                or _speed_worse(r, c, c["capacity_speed_ratio"])):
+            q2 = _queue_worse(r, c, c["capacity_queue_ratio"], c["capacity_queue_rise_m"])
+            add("demand_reached_capacity", label,
+                f"{label} carried more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min) and "
+                f"{_road_text(r, q2, not q2)}: the extra demand reached the approach's capacity.",
+                f"Confirm in SCATS History for {window} that the phases serving {label} ran to their maximum; if the "
+                "demand recurs on the same weekday, review their maximum times and the splits, and look for its source "
+                "(an event or a diversion).")
+    if (own and ds is not None and ds_u is not None and records and ds - ds_u >= c["ds_rise"]
+            and (n.get("ds_at_least_100") or 0) >= c["saturated_share"] * records
+            and (n.get("cl_below_rl") or 0) >= c["below_required_share"] * records):
+        add("saturated_below_required", None,
+            f"The degree of saturation was 100 or more in {n['ds_at_least_100']} of {records} records ({ds_key[3:]} "
+            f"{_f(ds)} against a usual {_f(ds_u)}) and the active cycle stayed below the required cycle in "
+            f"{n['cl_below_rl']} of {records} records (active mean {_f(n['cl_mean'], 1)} s, required mean "
+            f"{_f(n['rl_mean'], 1)} s): the site ran out of capacity.",
+            f"Check whether the cycle was at the subsystem's maximum during {window} and which approaches' phases ran to "
+            "their maximum; if the saturation recurs, review the maximum cycle and the splits of the subsystem.")
+
+    # ---- control: the cycle against the saturation
+    cl = site["q3"]["components"]["cycle_length"]
+    if ds is not None and ds_u is not None and cl.get("current") is not None and cl.get("usual") is not None:
+        diff = cl["current"] - cl["usual"]
+        pct = 100 * diff / cl["usual"] if cl["usual"] else 0
+        if (abs(diff) >= c["cycle_change_s"] or abs(pct) >= c["cycle_change_pct"]) and abs(ds - ds_u) < c["ds_unchanged"]:
+            held = ""
+            if records and (n.get("cl_above_rl") or 0) >= 0.5 * records:
+                held = (f"; the active cycle stayed above the required cycle in {n['cl_above_rl']} of {records} records "
+                        f"(mean {_f(n['cl_mean'], 1)} s against {_f(n['rl_mean'], 1)} s)")
+            add("cycle_without_demand", None,
+                f"The cycle was {_f(cl['current'], 1)} s against a usual {_f(cl['usual'], 1)} s while the degree of "
+                f"saturation did not change {ds_vals}{held}: the cycle change did not come from demand.",
+                f"Check the plan, the maximum and minimum cycle and the linking (marriage or divorce) in force for "
+                f"{window} against the usual weekday; a changed time-of-day plan or cycle limit gives a cycle change with "
+                "unchanged saturation.")
+    if (ds is not None and ds_u is not None and records and ds - ds_u >= c["ds_rise_held"]
+            and (n.get("cl_below_rl") or 0) >= c["below_required_share"] * records
+            and u.get("cl_mean") is not None and n.get("cl_mean") is not None and n["cl_mean"] <= u["cl_mean"]
+            and not any(p["key"] == "saturated_below_required" for p in out)):
+        add("cycle_held_below_required", None,
+            f"The degree of saturation rose ({ds_key[3:]} {_f(ds)} against a usual {_f(ds_u)}) but the active cycle stayed "
+            f"below the required cycle in {n['cl_below_rl']} of {records} records and ran no longer than usual "
+            f"(mean {_f(n['cl_mean'], 1)} s against a usual {_f(u['cl_mean'], 1)} s): the cycle was held below what the "
+            "saturation called for.",
+            f"Check the maximum cycle and the plan in force for {window}: whether a lowered maximum, a fixed plan or "
+            "the linking held the cycle down; if so, review that limit for this time of day.")
+
+    # ---- control: a phase group's green against its approaches' demand (not when the reference weeks ran different
+    # splits or the green-share range is very wide: the usual green is then not one operation)
+    from .templates.readings import mixed_splits, WIDE_PP
+    sets = phase_sets(site, ev.get("quarter_view"))
+    for a in site["q3"]["components"]["phase_service"]["approaches"]:
+        if a["status"] != ABNORMAL or a.get("usual") is None or mixed_splits(ev.get("phase_shares") or []):
+            continue
+        if a.get("p_low") is not None and a.get("p_high") is not None and a["p_high"] - a["p_low"] >= WIDE_PP:
+            continue
+        label = approach_label(a)
+        pp = a["current"] - a["usual"]
+        ph = sets.get(label)
+        if abs(pp) < c["green_pp"] or not ph:
+            continue
+        group = [k for k, p in sets.items() if p == ph]
+        if any(p["key"] == "green_against_group" and p["approach"] in group for p in out):
+            continue                                      # one statement per phase group
+        g = [vols[k] for k in group if k in vols]
+        o = [v for k, v in vols.items() if k not in group]
+        if not g or not o:
+            continue
+        g_pct = 100 * (sum(v["now"] for v in g) / sum(v["usual"] for v in g) - 1)
+        o_pct = 100 * (sum(v["now"] for v in o) / sum(v["usual"] for v in o) - 1)
+        gap = g_pct - o_pct
+        if abs(gap) >= c["group_volume_gap_pct"] and (gap > 0) != (pp > 0):
+            who = _and([k for k in group if k in vols])
+            listed = ph.split(",")
+            served = ("the phases" if ph.startswith("share") else
+                      f"phase {listed[0]}" if len(listed) == 1 else f"phases {_and(listed)}")
+            add("green_against_group", label,
+                f"The green share of {who} (served by {served}) was {abs(pp):.1f} percentage points "
+                f"{'lower' if pp < 0 else 'higher'} than usual while {'its volume' if len(g) == 1 else 'their volume together'} "
+                f"changed {g_pct:+.0f}% "
+                f"against {o_pct:+.0f}% on the other approaches: the green moved against demand.",
+                f"In SCATS History for {window}, find which phases took or gave the green of {who} (phase calls, skips, "
+                "pedestrian calls, early gap-out on detectors that miss traffic, a lowered maximum); if it recurs, review "
+                "those phases' maximum times and the detector placement.", group=group)
+    order = ["data", "capacity", "plan", "other_phases", "demand"]
+    out.sort(key=lambda p: order.index(p["reading"]))
+    return out
+
+
+def not_rising(site: dict, rules: dict | None = None) -> bool:
+    """No assessed approach carries more vehicles than usual beyond the tolerance (demand did not rise)."""
+    c = settings(rules)
+    vols = volumes(site)
+    return bool(vols) and all(v["now"] <= v["usual"] * (1 + c["volume_not_higher_pct"] / 100) or v["status"] != ABNORMAL
+                              for v in vols.values()) \
+        and sum(v["now"] for v in vols.values()) <= sum(v["usual"] for v in vols.values()) * (1 + c["volume_not_higher_pct"] / 100)

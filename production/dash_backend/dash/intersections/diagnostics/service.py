@@ -227,9 +227,17 @@ class DiagnosticsService:
             control["status"] = subsystems.status_context(self.source, self.settings, s["site"], period)
         hist = (persistence.site_persistence(self.archive, self.settings.region, s["site"], period)
                 if "D001" in templates else None)
-        r1 = d001.run(s, p["period"], self.llm, detail, self.settings.schema, control, hist) if "D001" in templates else None
-        r2 = d002.run(self.source, s, period, self.settings.rules, self.llm) if "D002" in templates else None
         link_speed = self._link_speed(run, s)
+        measured = None
+        if "D002" in templates:                         # read once: D001's relations and D002 use the same values
+            try:
+                measured = d002.measure(self.source, s, period, self.settings.rules)
+            except Exception:  # noqa: BLE001 - D002 reports the failure itself
+                measured = None
+        r1 = (d001.run(s, p["period"], self.llm, detail, self.settings.schema, control, hist,
+                       {"tomtom": measured, "link_speed": link_speed}, self.settings.rules)
+              if "D001" in templates else None)
+        r2 = d002.run(self.source, s, period, self.settings.rules, self.llm, measured) if "D002" in templates else None
         report = assemble(s, p["period"], r1, r2, link_speed,
                           reference_text(period, self.settings.rules))
         registry = self.settings.rules.get("contract", {}).get("template_ids", {})

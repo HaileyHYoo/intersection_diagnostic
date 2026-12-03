@@ -34,9 +34,11 @@ def decimals(row: dict) -> int:
 
 
 def evidence(site: dict, period: dict, detail: dict | None = None, schema: dict | None = None,
-             control: dict | None = None, persistence: dict | None = None) -> dict:
+             control: dict | None = None, persistence: dict | None = None, road: dict | None = None,
+             rules: dict | None = None) -> dict:
     """The diagnosis evidence: the saved 30-minute results and, when read on click (detail.py), the quarter-hour
-    view, the phases serving each approach and the table of readings."""
+    view, the phases serving each approach and the table of readings. road: {"tomtom": D002's measure,
+    "link_speed": link_speed()} for the relations between measures (patterns.py, 3 Dec 2026)."""
     q1, q3 = site["q1"], site["q3"]
     comps = q3["components"]
     traffic = [{"approach": approach_label(a), "link": a["link"], "current_volume": r1(a["current"]),
@@ -99,10 +101,62 @@ def evidence(site: dict, period: dict, detail: dict | None = None, schema: dict 
                               for a in comps["phase_service"]["approaches"]
                               if a["status"] != INSUFFICIENT or a.get("report_usual") is not None],
     }
+    from .. import patterns as pt
+    road = road or {}
+    ev["shared_minor"] = shared_minor(site, view)
     ev["phase_shifts"] = rd_mod.phase_shifts(ev, view)
     ev["phase_shares"] = rd_mod.phase_shares(ev, view)
+    ev["patterns"] = pt.find(site, ev, road.get("tomtom"), road.get("link_speed"), rules)
+    # an approach whose phase group has a relation is stated once, by the relation
+    ev["shared_minor"] += [k for p in ev["patterns"] if p["key"] == "green_against_group" for k in p.get("group", [])
+                           if k not in ev["shared_minor"]]
+    ev["demand_not_rising"] = pt.not_rising(site, rules)
+    ev["usual_facts"] = usual_facts(site, ev)
     ev["readings"] = rd_mod.readings(ev)
     return ev
+
+
+def shared_minor(site: dict, view: dict | None) -> list[str]:
+    """Approaches served by the same phases as an approach carrying more vehicles: their green is set by the busier
+    one, so less green with more volume on them is not "the opposite of a demand response" (13 of 56 such sentences
+    in the review of 3 Dec 2026)."""
+    from .. import patterns as pt
+    sets, vols = pt.phase_sets(site, view), pt.volumes(site)
+    out = []
+    for k, ph in sets.items():
+        mates = [m for m, p in sets.items() if p == ph and m != k and m in vols]
+        if k in vols and any(vols[m]["now"] > vols[k]["now"] for m in mates):
+            out.append(k)
+    return out
+
+
+def usual_facts(site: dict, ev: dict) -> list[str]:
+    """What did not change, where it matters for reading the findings (review of 3 Dec 2026: a report that names only
+    the measures outside their range cannot show that the queue grew on an approach whose volume was usual, or that the
+    cycle changed while the saturation did not). At most three: the cycle length when the signal findings are about
+    stability or green; the saturation when it is near usual; the volume of normal approaches that share phases with
+    a phase-service finding. Measures already stated in a relation are left out."""
+    from .. import patterns as pt
+    out = []
+    said = " ".join(p["fact"] for p in ev.get("patterns") or [])
+    cl = ev["signal"]["cycle_length_s"]
+    if cl["status"] == NORMAL and cl.get("current") is not None and cl.get("usual") is not None and "The cycle was" not in said:
+        out.append(f"cycle length ({cl['current']:.1f} s against {cl['usual']:.1f} s)")
+    st = ((ev.get("control") or {}).get("status")) or {}
+    n, u = st.get("now") or {}, st.get("usual") or {}
+    lv = rd_mod.ds_levels(n, u) if n else {}
+    if lv.get("now") is not None and lv.get("usual") is not None and abs(lv["now"] - lv["usual"]) <= 5 \
+            and "saturation" not in said:
+        out.append(f"the degree of saturation ({lv['word']} {lv['now']:.0f} against {lv['usual']:.0f})")
+    sets, vols = pt.phase_sets(site, ev.get("quarter_view")), pt.volumes(site)
+    flagged = [a["approach"] for a in ev["signal"]["phase_service"]["abnormal_approaches"]]
+    named = {p.get("approach") for p in ev.get("patterns") or []}
+    for k in flagged:
+        for m, p in sets.items():
+            if p == sets.get(k) and m in vols and vols[m]["status"] == NORMAL and m not in named and len(out) < 3 \
+                    and not any(m in x for x in out):
+                out.append(f"the volume on {m} ({vols[m]['now']:.0f} against {vols[m]['usual']:.0f} veh/30 min)")
+    return out[:3]
 
 
 def phase_groups(service: list[dict], view: dict | None = None) -> list[list[str]]:
@@ -189,6 +243,12 @@ def kept_points(answer: dict, ev: dict) -> list[str]:
         problems.append("drops the mapping caveat")
     if ev.get("tolerated_detectors") and not re.search(r"under-?count", text):
         problems.append("drops the detector caveat")
+    for p in ev.get("patterns") or []:                  # the conclusion of each relation, word for word
+        end = p["fact"].rsplit(": ", 1)[-1].rstrip(".").lower()
+        if end not in text:
+            problems.append(f'drops the relation "{end}"')
+    if ev.get("usual_facts") and "within usual" not in text:
+        problems.append('drops "Within usual"')
     table = ev.get("readings") or []
     if table:
         label = d001_labels(table[0]["strength"])[1].lower()
@@ -239,10 +299,12 @@ def group_name(labels: list[str]) -> str:
 
 
 def opposite_approaches(ev: dict) -> list[str]:
-    """Approaches whose phase service moved the other way from their volume (diagnosis type A1)."""
+    """Approaches whose phase service moved the other way from their volume (diagnosis type A1), except an approach
+    whose phases also serve a busier approach (its green follows that one)."""
     traffic = {a["approach"]: a["direction"] for a in ev["traffic"]["abnormal_approaches"]}
+    minor = set(ev.get("shared_minor") or [])
     return [a["approach"] for a in ev["signal"]["phase_service"]["abnormal_approaches"]
-            if traffic.get(a["approach"]) not in (None, a["direction"])]
+            if traffic.get(a["approach"]) not in (None, a["direction"]) and a["approach"] not in minor]
 
 
 def findings(ev: dict) -> tuple[str, str, str, str]:
@@ -271,10 +333,16 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
     elif groups and traffic:
         shown.append("The phase-service finding is on a different approach from the traffic finding.")
 
-    a1 = opposite_approaches(ev)
-    if a1:
-        shown.append(f"Less green to {_and(a1)} while {'its' if len(a1) == 1 else 'their'} volume is higher is "
-                     f"{OPPOSITE} for {'that approach' if len(a1) == 1 else 'those approaches'}.")
+    # one sentence per approach, worded from its own directions (review of 3 Dec 2026: the sentence always read "less
+    # green ... higher volume", wrong in 12 of 56 reports where the volume was lower and the green higher)
+    service = {a["approach"]: a["direction"] for a in s["phase_service"]["abnormal_approaches"]}
+    for k in opposite_approaches(ev):
+        shown.append(f"{MORE_LESS[service[k]][2].capitalize()} to {k} while its volume is {MORE_LESS[traffic[k]][0]} "
+                     f"is {OPPOSITE} for that approach.")
+    # relations between measures, then what did not change (review of 3 Dec 2026)
+    shown += [p["fact"] for p in ev.get("patterns") or []]
+    if ev.get("usual_facts"):
+        shown.append("Within usual: " + _and(ev["usual_facts"]) + ".")
     # Review of 1 Dec 2026 (reports too long): the findings only. The quarter-hour timing, the phase shares and the
     # subsystem state are in the supporting evidence and enter the reading's points where they discriminate.
     # caveats the LLM must keep (kept_points): stated here, since the other readings are now named only (1 Dec 2026)
@@ -394,11 +462,17 @@ def written(ev: dict) -> dict:
     # generic checks of the same kind; then whatever is left.
     window = _window(ev)
     checks = [c for k, c in found if k == "data" and "assignment" in c]
+    # the check of each relation between measures comes first (review of 3 Dec 2026: the generic checks were the
+    # same at most sites), at most two
+    for p in (ev.get("patterns") or [])[:2]:
+        if p["check"].replace("the period", window) not in checks:
+            checks.append(p["check"].replace("the period", window))
     covered = set()
     for r in ev.get("readings") or []:
         targeted = rd_mod.check_for(r, ev, window) if view else None
         if targeted:
-            checks.append(targeted)
+            if targeted not in checks:
+                checks.append(targeted)
             covered.add(r["key"])
         else:
             checks += [c for k, c in found if k == r["key"] and c not in checks]
@@ -416,7 +490,9 @@ code with a strength of evidence; the first one is the most likely reading. Rule
   most_likely_reading (starting with the name of the first reading, e.g. "Green given to ..."), other_readings.
   * What the data show: the findings in the draft, most important first. At most three sentences, plus the draft's
     detector or mapping caveat when it has one (keep it); no quarter-hour values and no phase-by-phase shares here
-    (they are in the supporting evidence).
+    (they are in the supporting evidence). Keep every sentence that relates two measures and ends with a conclusion
+    after a colon (e.g. "...: throughput was limited by something other than demand.") with that conclusion word for
+    word, and keep the "Within usual:" sentence: what did not change is part of the finding.
   * Most likely reading: name the first reading exactly as written in the table (e.g. "green given to other
     phases") and explain it from its points "for", connecting them in time order where the evidence allows (e.g. the
     volume rose in the first quarter-hour, then the cycle varied and the green moved in the second). Mention its
@@ -453,11 +529,13 @@ supporting_evidence (list of strings), suggested_checks (list of strings)."""
 
 
 def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: dict | None = None,
-        control: dict | None = None, persistence: dict | None = None) -> dict:
+        control: dict | None = None, persistence: dict | None = None, road: dict | None = None,
+        rules: dict | None = None) -> dict:
     """detail: the quarter-hour records read on click (detail.safe_detail); control: the subsystem context
-    (subsystems.context). Without them the report is written from the 30-minute values."""
+    (subsystems.context); road: TomTom and link speed for the relations (patterns.py). Without them the report is
+    written from the 30-minute values."""
     spec = definition(TEMPLATE)
-    ev = evidence(site, period, detail, schema, control, persistence)
+    ev = evidence(site, period, detail, schema, control, persistence, road, rules)
     draft = written(ev)
     labels = d001_labels((ev["readings"][0]["strength"]) if ev["readings"] else "Weak")
     parts = split_parts(draft["diagnosis"], labels)

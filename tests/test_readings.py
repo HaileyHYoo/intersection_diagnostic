@@ -62,7 +62,9 @@ class ReadingsTests(unittest.TestCase):
     def test_readings_table(self):
         table = {r["key"]: r for r in self.ev["readings"]}
         self.assertEqual(self.ev["readings"][0]["key"], "other_phases")       # B,D gained, serving no assessed approach
-        self.assertEqual(table["other_phases"]["strength"], "Moderate")     # B,D gained + opposite direction = 4
+        # B,D gained, and the green of phases A and C fell while their approaches' volume rose (a relation between
+        # measures, patterns.py, 3 Dec 2026): Strong
+        self.assertEqual(table["other_phases"]["strength"], "Strong")
         self.assertNotIn("demand", table)                                   # only evidence against it
         self.assertEqual(table["plan"]["strength"], "Weak")                 # the first quarter ran the usual cycle
 
@@ -73,14 +75,20 @@ class ReadingsTests(unittest.TestCase):
         self.assertIn("Phases A and C, serving Bell Street [E], lost 13.8 percentage points (08:00-08:15 65.1%, "
                       "08:15-08:30 57.5%); phases B and D gained 13.8.", support)
         self.assertIn("phases B and D gained 13.8 percentage points and serve none of the assessed approaches", d)
-        self.assertIn("\nMost likely reading (evidence: Moderate): A local controller response (phase extensions, skips "
-                      "or pedestrian calls): phases B and D gained 13.8 percentage points", d)
+        self.assertIn("\nMost likely reading (evidence: Strong): A local controller response (phase extensions, skips "
+                      "or pedestrian calls): the green share of Bell Street [E] (served by phases A and C) was 13.8 percentage "
+                      "points lower than usual while its volume changed +13% against -3% on the other "
+                      "approaches: the green moved against demand; phases B and D gained 13.8 percentage points", d)
         self.assertIn("Share of the cycle by phase, current (usual): phases A and C 61.3% (75.1%), phases B and D "
                       "38.7% (24.9%).", support)
         self.assertLessEqual(len(self.w["suggested_checks"]), d001.MAX_CHECKS)
         self.assertIn("Control: the site is the only site of subsystem 21 of Region PRS", d)
-        self.assertIn(readings.OPPOSITE, d)
-        self.assertTrue(self.w["suggested_checks"][0].startswith("In SCATS History for 08:15-08:30, find why phases B "
+        self.assertNotIn(readings.OPPOSITE, d)                       # said once, by the phase-group relation
+        self.assertIn("the green moved against demand", d)
+        # the relation's own check first (3 Dec 2026), then the phases that gained
+        self.assertTrue(self.w["suggested_checks"][0].startswith("In SCATS History for 08:15-08:30, find which phases "
+                                                                 "took or gave the green of Bell Street [E]"))
+        self.assertTrue(self.w["suggested_checks"][1].startswith("In SCATS History for 08:15-08:30, find why phases B "
                                                                  "and D ran longer or more often"))
         self.assertTrue(any("during 08:00-08:15" in c for c in self.w["suggested_checks"]))
         self.assertEqual(d001.kept_points(self.w, self.ev), [])
@@ -268,7 +276,7 @@ class LabelNormalisationTests(unittest.TestCase):
                                                                     + draft["most_likely_reading"]})
         r = run(SITE, {"local": "p"}, LLM(), detail(), None, subsystems.context("3055", lambda no: None))
         self.assertEqual((r["generated_by"], r["rejected"]), ("llm:stub", None))
-        self.assertIn("\nMost likely reading (evidence: Moderate): A local controller response", r["answer"]["diagnosis"])
+        self.assertIn("\nMost likely reading (evidence: Strong): A local controller response", r["answer"]["diagnosis"])
         self.assertEqual(r["answer"]["diagnosis"].count("Most likely reading"), 1)
 
     def test_legacy_single_diagnosis_with_variant_labels_is_accepted(self):
@@ -280,7 +288,7 @@ class LabelNormalisationTests(unittest.TestCase):
 
             def complete(self, system, user):
                 d = _json.loads(user)["draft_answer"]
-                text = (f"What the data show: {d['what_the_data_show']}\nmost likely reading (Moderate): "
+                text = (f"What the data show: {d['what_the_data_show']}\nmost likely reading (Strong): "
                         f"{d['most_likely_reading']}\nOther readings - {d['other_readings']}")
                 return _json.dumps({"diagnosis": text, "supporting_evidence": d["supporting_evidence"],
                                     "suggested_checks": d["suggested_checks"]})
@@ -326,7 +334,7 @@ class WeightTests(unittest.TestCase):
         ctx = subsystems.context("3055", lambda no: None)
         ctx["status"] = status_of("3055")
         top = d001.evidence(SITE, {"local": "p"}, detail(), None, ctx)["readings"][0]
-        self.assertEqual((top["key"], top["strength"], top["score"]), ("other_phases", "Strong", 6))
+        self.assertEqual((top["key"], top["strength"], top["score"]), ("other_phases", "Strong", 7))
         ctx = subsystems.context("4864", lambda no: None)
         ctx["status"] = {**status_of("4864"), "usual": {"ds_median": 97.0, "ds_mean": 92.0, "cl_mean": 74.9,
                                                         "cl_sd": 4.8, "ds_at_least_100_share": 0.4}}

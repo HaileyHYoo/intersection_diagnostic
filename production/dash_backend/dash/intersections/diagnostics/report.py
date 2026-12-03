@@ -139,9 +139,12 @@ def evidence_summary(site: dict) -> tuple[str, list[str]]:
     return head, notes
 
 
-def compact_tables(tables: list[dict]) -> tuple[list[dict], list[str]]:
-    """Approach tables with only the rows outside their range; the approaches left out are named in one line each
-    (review of 1 Dec 2026: most rows were normal). The signal-operation table (two rows) is kept whole."""
+def compact_tables(tables: list[dict], all_rows: bool = True) -> tuple[list[dict], list[str]]:
+    """The approach tables. Every row is shown with its values (review of 3 Dec 2026: what did not change is part of
+    the finding, e.g. a usual volume on an approach whose queue doubled); the rows outside their range are in bold.
+    all_rows=False gives the 1 Dec 2026 form: only the rows outside their range, the others named in one line."""
+    if all_rows:
+        return tables, []
     shown, notes = [], []
     for t in tables:
         if t["title"] == "Signal operation":

@@ -508,11 +508,12 @@ for the approaches that are not adequately observed. State the caveat on histori
 Return JSON with keys: road_user_impact (string), agreement (copy the evidence value), coverage (string)."""
 
 
-def run(source, site: dict, period: Period, rules: dict, llm=None) -> dict:
+def run(source, site: dict, period: Period, rules: dict, llm=None, measured: dict | None = None) -> dict:
+    """measured: the values already read for D001's relations (service.diagnose), so nothing is read twice."""
     spec = definition(TEMPLATE)
     flagged = scats_approaches(site)
     try:
-        measured = measure(source, site, period, rules)
+        measured = measured if measured is not None else measure(source, site, period, rules)
         error = None
     except Exception as exc:  # noqa: BLE001 - Q4 still runs; the report states the missing confirmation
         measured = {"approaches": [], "mapping_size": 0, "site_control_delay_s": None, "queue_status": "unavailable"}
