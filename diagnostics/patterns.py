@@ -38,10 +38,13 @@ DEFAULTS = {
     # practical size of a finding (review of the PM peak, 3 Dec 2026): below these, a finding outside its range is small
     "minor_volume_veh": 40, "minor_volume_pct": 20, "minor_green_pp": 5, "minor_stability": 10, "minor_cycle_s": 10,
     "road_speed_tolerance": 0.1,
+    "phase_usual_min": 5, "phase_now_max": 1,        # a phase usually 5% of the cycle or more, now 1% or less
+    "persistent_volume_pct": 50,                     # a volume this far above usual at a recurring site
 }
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
-           "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data"}
+           "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data",
+           "phase_not_run": "other_phases"}
 
 
 def settings(rules: dict | None) -> dict:
@@ -276,6 +279,21 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
                 f"In SCATS History for {window}, find which phases took or gave the green of {who} (phase calls, skips, "
                 "pedestrian calls, early gap-out on detectors that miss traffic, a lowered maximum); if it recurs, review "
                 "those phases' maximum times and the detector placement.", group=group)
+    # ---- control: a phase that usually runs did not run (seen by the LLM at 1741 in three periods, 4 Dec 2026)
+    from .templates.readings import UNLISTED
+    for g in ev.get("phase_shares") or []:
+        if mixed_splits(ev.get("phase_shares") or []) or g["phases"] == UNLISTED or g.get("usual") is None:
+            continue
+        if g["usual"] >= c["phase_usual_min"] and (g["current"] or 0) <= c["phase_now_max"]:
+            listed = g["phases"].split(",")
+            name = f"phase {listed[0]}" if len(listed) == 1 else f"phases {_and(listed)}"
+            who = f", serving {_and(g['serves'])}," if g.get("serves") else ""
+            add("phase_not_run", None,
+                f"{name[0].upper() + name[1:]}{who} took {g['current'] or 0:.1f}% of the cycle against a usual "
+                f"{g['usual']:.1f}%: the phase did not run (skipped or not called).",
+                f"In SCATS History for the period, check whether {name} was skipped or never called (no demand on its "
+                "detectors, a detector that stopped calling, a skip or plan setting); if its movement had traffic, "
+                "review the detectors and the phase settings.")
     order = ["data", "capacity", "plan", "other_phases", "demand"]
     out.sort(key=lambda p: order.index(p["reading"]))
     return out

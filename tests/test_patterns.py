@@ -145,6 +145,20 @@ class UsualFactsTests(unittest.TestCase):
                                        "saturation (mean 82 against 77)."))      # kept by the code, last
 
 
+class PhaseNotRunTests(unittest.TestCase):
+    def test_a_usual_phase_that_did_not_run(self):
+        """1741 Dunnings / Hacketts Road, 24 Nov midday: phase C usually runs and took no share of the cycle (the LLM
+        saw it in three periods; the code did not say it)."""
+        s = site("1741", [approach("Hacketts Road", "N", 108, 64, 55, 71, "ABNORMAL", "HIGH")])
+        ev = {"control": None, "quarter_view": {"phases": {}},
+              "phase_shares": [{"phases": "A", "current": 79.2, "usual": 48.6, "serves": ["Dunnings Road [W]"]},
+                               {"phases": "B", "current": 20.8, "usual": 31.0, "serves": ["Hacketts Road [N]"]},
+                               {"phases": "C", "current": 0.0, "usual": 20.4, "serves": ["Hacketts Road [N]"]}]}
+        p = [x for x in pt.find(s, ev) if x["key"] == "phase_not_run"]
+        self.assertEqual(p[0]["fact"], "Phase C, serving Hacketts Road [N], took 0.0% of the cycle against a usual "
+                                       "20.4%: the phase did not run (skipped or not called).")
+
+
 class SmallChangeTests(unittest.TestCase):
     """SCATS 944 Centre / Lower Dandenong Road, Tue 24 Nov 17:00 (review of the PM peak, 3 Dec 2026): every finding
     below its practical size and every link speed usual, yet 'Unusual demand' and three generic checks."""

@@ -317,6 +317,14 @@ class D001PointsTests(unittest.TestCase):
         self.assertIn("drops the mapping caveat", d001.kept_points({"diagnosis": "x"}, ev))
 
     def test_tolerated_detector_may_under_count(self):
-        _, w = self.written(self.site([], [("A St [N]", "a", 150.0, 100.0, 80.0, 120.0, "HIGH")], tolerated=[7]))
+        _, w = self.written(self.site([], [("A St [N]", "a", 50.0, 100.0, 80.0, 120.0, "LOW")], tolerated=[7]))
         self.assertIn("detector 7 counted fewer than 10 vehicles", w["diagnosis"])
+        self.assertTrue(any(x.startswith("Check detector 7 (3 vehicles") for x in w["suggested_checks"]))
+
+    def test_an_under_count_does_not_explain_a_higher_volume(self):
+        """4449, 24 Nov 08:00: Albert Street [E] 50% above usual, read as a data issue from detector 10's low count."""
+        ev, w = self.written(self.site([], [("A St [N]", "a", 150.0, 100.0, 80.0, 120.0, "HIGH")], tolerated=[7]))
+        data = next((r for r in ev["readings"] if r["key"] == "data"), {"for": []})
+        self.assertFalse(any("detector 7" in p for p in data["for"]))
+        self.assertIn("Detector 7 counted fewer than 10 vehicles", w["diagnosis"])     # the caveat itself stays
         self.assertTrue(any(x.startswith("Check detector 7 (3 vehicles") for x in w["suggested_checks"]))

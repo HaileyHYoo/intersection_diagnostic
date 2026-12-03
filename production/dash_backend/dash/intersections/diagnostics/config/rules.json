@@ -178,7 +178,16 @@
     "count_rise_pct": 30,
     "count_rise_veh": 100,
     "queue_fell_ratio": 0.5,
-    "min_volume": 50
+    "min_volume": 50,
+    "minor_volume_veh": 40,
+    "minor_volume_pct": 20,
+    "minor_green_pp": 5,
+    "minor_stability": 10,
+    "minor_cycle_s": 10,
+    "road_speed_tolerance": 0.1,
+    "phase_usual_min": 5,
+    "phase_now_max": 1,
+    "persistent_volume_pct": 50
   },
   "production_switches": "Switches on in production: all (tools/build_production.py; methodology owner, 23 Nov 2026). The source rules.json keeps them off."
 }

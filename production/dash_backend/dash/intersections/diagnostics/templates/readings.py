@@ -453,7 +453,7 @@ SPECIFIC = re.compile("|".join([
 RELATION = re.compile("|".join([
     r"did not come from demand", r"ran out of capacity", r"limited by something other than demand",
     r"reached the approach's capacity", r"held below what the saturation called for", r"moved against demand",
-    r"not of less traffic", r"a closure upstream or a detector", r"points to the counts"]))
+    r"not of less traffic", r"a closure upstream or a detector", r"points to the counts", r"the phase did not run"]))
 
 
 def weight(point: str) -> int:
@@ -618,10 +618,14 @@ def readings(ev: dict) -> list[dict]:
                                f"{n['cl_above_rl']} of {n['records']} records, so it was held by a plan, coordination or "
                                "a configured minimum rather than by saturation")
         if (n.get("cl_below_rl") or 0) >= 0.3 * n["records"] and n["rl_mean"] >= n["cl_mean"] + 2:
-            pro["capacity" if ev.get("demand_not_rising") else "demand"].append(f"the active cycle stayed at least 3 s below the required cycle in {n['cl_below_rl']} of "
-                                 f"{n['records']} records (active up to {n['cl_max']:.0f} s, required mean "
-                                 f"{n['rl_mean']:.1f} s), so saturation called for a longer cycle than it ran, as when "
-                                 "the cycle is at its maximum")
+            held = any(p["key"] == "cycle_held_below_required" for p in ev.get("patterns") or [])
+            shorter = u.get("cl_mean") is not None and n["cl_mean"] < u["cl_mean"] - 3
+            if not held and not shorter:     # a cycle shorter than usual is not one at its maximum (4626, 3 Dec 2026)
+                pro["capacity" if ev.get("demand_not_rising") else "demand"].append(
+                    f"the active cycle stayed at least 3 s below the required cycle in {n['cl_below_rl']} of "
+                    f"{n['records']} records (active up to {n['cl_max']:.0f} s, required mean "
+                    f"{n['rl_mean']:.1f} s), so saturation called for a longer cycle than it ran, as when "
+                    "the cycle is at its maximum")
         cv = [v for v in ((view or {}).get("cycle_cv_pct") or []) if v is not None]
         if cv and max(cv) > 2 and n["cl_sd"] <= 1:
             pro["other_phases"].append(f"the subsystem's active cycle stayed at {n['cl_mean']:.1f} s while the site's "
@@ -666,9 +670,11 @@ def readings(ev: dict) -> list[dict]:
     for m in ev.get("mapping_checks") or []:
         pro["data"].append(f"a usual {m['measure']} of {'100%' if m['measure'] == 'green share' else '0'} on "
                            f"{m['approach']}")
+    lower = any(a["direction"] == "LOW" for a in t["abnormal_approaches"])
     for d in ev.get("tolerated_detectors") or []:
-        pro["data"].append(f"detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes, so "
-                           "the volume of its approach may be under-counted")
+        if lower or not t["abnormal_approaches"]:    # an under-count cannot explain a volume above usual (4449, 3 Dec 2026)
+            pro["data"].append(f"detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes, so "
+                               "the volume of its approach may be under-counted")
     for k, a in service.items():
         lo, hi = a.get("normal_range") or (None, None)
         if lo is not None and hi is not None and hi - lo >= 40:

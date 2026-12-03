@@ -67,9 +67,9 @@ class Q4WordingTests(unittest.TestCase):
                       a["diagnosis"])
         self.assertIn("Most likely reading (evidence: Moderate): A local controller response", a["diagnosis"])
         self.assertTrue(a["suggested_checks"][0].startswith("Verify phase service on A St [N] against its demand"))
-        # B Rd [E] (more green with more volume) is a weak demand reading: no check of its own (3 Dec 2026)
-        self.assertTrue(a["suggested_checks"][1].startswith("Verify whether the longer cycle"))
-        self.assertEqual(len(a["suggested_checks"]), 2)
+        # B Rd [E] (more green with more volume) and the longer cycle with more volume are weak demand points: no
+        # check of their own (3 Dec 2026)
+        self.assertEqual(len(a["suggested_checks"]), 1)
 
     def test_plain_normal_measures_stay_in_the_table(self):
         ev = evidence(traffic=[("A St [N]", "HIGH")], service=[("A St [N]", "LOW")], same=["A St [N]"])

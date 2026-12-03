@@ -112,6 +112,7 @@ def evidence(site: dict, period: dict, detail: dict | None = None, schema: dict 
                            if k not in ev["shared_minor"]]
     ev["demand_not_rising"] = pt.not_rising(site, rules)
     ev["green_pp"] = pt.settings(rules)["minor_green_pp"]
+    ev["persistent_volume_pct"] = pt.settings(rules)["persistent_volume_pct"]
     ev["road_unaffected"] = pt.road_unaffected(road.get("tomtom"), road.get("link_speed"), rules)
     ev["small_findings"] = None if ev["patterns"] else pt.small_findings(site, rules)
     ev["usual_facts"] = usual_facts(site, ev)
@@ -472,6 +473,18 @@ def written(ev: dict) -> dict:
     for p in (ev.get("patterns") or [])[:2]:
         if p["check"].replace("the period", window) not in checks:
             checks.append(p["check"].replace("the period", window))
+    # a volume far above usual at a site flagged again and again: the counts or the reference, before the signals
+    # (1741 Hacketts Road [N]: about twice its usual volume in 5 of 6 periods, review of 4 Dec 2026)
+    hist = ev.get("persistence") or {}
+    far = [a for a in t["abnormal_approaches"] if a["direction"] == "HIGH"
+           and (a.get("pct_difference") or 0) >= (ev.get("persistent_volume_pct") or 50)]
+    if far and hist.get("weeks_flagged", 0) >= 2:
+        a = far[0]
+        checks.insert(0, f"{a['approach']} carried {a['current_volume']:.0f} veh/30 min against a usual "
+                         f"{a['usual_volume']:.0f} and the site was Red or Amber at this time in {hist['weeks_flagged']} "
+                         f"of the previous {hist['weeks_screened']} screened weeks: verify its detectors and lane "
+                         "assignment, or whether its demand has changed for good (a development, a diversion); if it "
+                         "has, the reference weeks no longer describe this time.")
     covered = set()
     table = ev.get("readings") or []
     # small changes: one check, to monitor (review of the PM peak, 3 Dec 2026: 13 of 35 Red sites had only findings
@@ -511,7 +524,8 @@ def written(ev: dict) -> dict:
             covered.add(r["key"])
         else:
             checks += [c for k, c in found if k == r["key"] and c not in checks]
-    checks += [c for k, c in found if c not in checks and k not in covered]
+    strong = {r["key"] for r in table if r["strength"] != "Weak"} | {"data"}
+    checks += [c for k, c in found if c not in checks and k not in covered and k in strong]
     return {"diagnosis": diagnosis, "supporting_evidence": support, "suggested_checks": checks[:MAX_CHECKS]}
 
 
