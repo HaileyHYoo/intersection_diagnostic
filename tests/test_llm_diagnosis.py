@@ -90,5 +90,20 @@ class LLMDiagnosisTests(unittest.TestCase):
             self.assertIn("llm_diagnosis.html", (batch / "index.html").read_text(encoding="utf-8"))
 
 
+class OnlyTests(unittest.TestCase):
+    def test_only_chosen_sites_in_every_period(self):
+        svc, run, site, _ = red_report()
+        svc.llm = None
+        other = next(s["site"] for s in svc.store.get_run(run)["payload"]["sites"] if s["category"] == "normal")
+        with tempfile.TemporaryDirectory() as d:
+            batch = report_audit.run(svc, [("AM", END)], d, amber_speed=False, progress=lambda *_: None,
+                                     only=[site["site"], other])
+            page = (batch / "by_site.md").read_text(encoding="utf-8")
+            self.assertIn(f"## SCATS {site['site']} - Red in 1 of 1 periods", page)
+            self.assertIn(f"## SCATS {other} - Red in 0 of 1 periods", page)
+            red = (batch / "am" / "red.md").read_text(encoding="utf-8")
+            self.assertEqual(red.count("(SCATS "), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

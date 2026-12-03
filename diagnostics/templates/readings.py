@@ -443,8 +443,9 @@ SPECIFIC = re.compile("|".join([
     r"degree of saturation was higher than usual", r"\(usually \d+% of records\)", r"followed the required cycle",
     r"above the required cycle", r"below the required cycle", r"fit no single split", r"same cycle as", r"cycle change is shared by",
     r"kept its usual cycle", r"ran the usual cycle", r"stayed at its usual level", r"changed between the quarter-hours",
-    r"usual green share of 100%", r"usual volume of 0", r"is concentrated in", r"did not change \(",
-    r"no assessed approach carried more vehicles than usual", r"while its demand did not rise"]))
+    r"usual green share of 100%", r"usual volume of 0", r"did not change \(",
+    r"no assessed approach carried more vehicles than usual", r"while its demand did not rise",
+    r"link speed on every approach", r"larger than its usual"]))
 
 
 # A relation between measures (patterns.py, review of 3 Dec 2026) is the strongest kind of point: it is what separates
@@ -475,10 +476,12 @@ def readings(ev: dict) -> list[dict]:
 
     # demand: phase service or cycle moving with the volume
     minor = set(ev.get("shared_minor") or [])
+    pp_min = ev.get("green_pp", 0)
+    small = {k for k, a in service.items() if abs(a.get("difference_pp") or 0) < pp_min}
     for k, a in service.items():
         own = traffic.get(k)
-        if k in minor:
-            continue                    # its green is set by a busier approach of the same phases
+        if k in minor or (k in small and own and own != a["direction"]):
+            continue                    # its green is set by a busier approach, or the change is too small to oppose
         if own == a["direction"]:
             pro["demand"].append(f"{MORE_LESS[a['direction']][2]} to {k} with {MORE_LESS[own][0]} volume")
         elif own:
@@ -538,7 +541,8 @@ def readings(ev: dict) -> list[dict]:
             else:
                 pro["other_phases"].append(text)
     competing = any("where volume" in x for x in pro["demand"])     # green shown to go to busier approaches
-    a1 = [k for k, a in service.items() if a["direction"] == "LOW" and traffic.get(k) == "HIGH" and k not in minor]
+    a1 = [k for k, a in service.items() if a["direction"] == "LOW" and traffic.get(k) == "HIGH" and k not in minor
+          and k not in small]
     if a1 and not competing:
         pro["other_phases"].append(f"less green to {_and(a1)} while {'its' if len(a1) == 1 else 'their'} volume is "
                                    f"higher is {OPPOSITE}")
@@ -604,10 +608,15 @@ def readings(ev: dict) -> list[dict]:
                 why += f" (spread {n['cl_sd']:.1f} s against a usual {u['cl_sd']:.1f} s)"
             pro["demand"].append(why + (", which accounts for the poorer stability" if cs["status"] == ABNORMAL else ""))
             con["plan"].append(why)
-        if n["cl_above_rl"] >= 0.5 * n["records"]:
-            pro["plan"].append(f"the active cycle ({n['cl_mean']:.1f} s) stayed at least 3 s above the required cycle "
-                               f"(mean {n['rl_mean']:.1f} s) in {n['cl_above_rl']} of {n['records']} records, so it was "
-                               "held by a plan, coordination or a configured minimum rather than by saturation")
+        # a coordinated or fixed-cycle site runs above its required cycle every week: only a gap larger than usual
+        # is a point (review of the PM peak, 3 Dec 2026: 9 of 35 plan readings rested on the usual state)
+        gap = n["cl_mean"] - n["rl_mean"]
+        gap_u = (u["cl_mean"] - u["rl_mean"]) if u.get("cl_mean") is not None and u.get("rl_mean") is not None else None
+        if n["cl_above_rl"] >= 0.5 * n["records"] and gap_u is not None and gap - gap_u >= 5:
+            pro["plan"].append(f"the active cycle ({n['cl_mean']:.1f} s) stayed {gap:.1f} s above the required cycle "
+                               f"(mean {n['rl_mean']:.1f} s), a gap larger than its usual {gap_u:.1f} s, in "
+                               f"{n['cl_above_rl']} of {n['records']} records, so it was held by a plan, coordination or "
+                               "a configured minimum rather than by saturation")
         if (n.get("cl_below_rl") or 0) >= 0.3 * n["records"] and n["rl_mean"] >= n["cl_mean"] + 2:
             pro["capacity" if ev.get("demand_not_rising") else "demand"].append(f"the active cycle stayed at least 3 s below the required cycle in {n['cl_below_rl']} of "
                                  f"{n['records']} records (active up to {n['cl_max']:.0f} s, required mean "
@@ -675,6 +684,9 @@ def readings(ev: dict) -> list[dict]:
             con["demand"].append(f"{p['approach'] or 'the cycle'} changed while its demand did not rise")
     if ev.get("demand_not_rising") and pro["demand"]:
         con["demand"].append("no assessed approach carried more vehicles than usual")
+    if ev.get("road_unaffected"):
+        for key in ("capacity", "event"):
+            con[key].append(ev["road_unaffected"])
 
     tolerated = bool(ev.get("tolerated_detectors"))
     out = []
@@ -689,6 +701,8 @@ def readings(ev: dict) -> list[dict]:
             strength = "Moderate"
         else:
             strength = "Weak"
+        if ev.get("small_findings") and strength != "Weak":
+            strength = "Weak"           # every finding is below its practical size: no reading is well supported
         out.append({"key": key, "name": name, "for": p, "against": c, "strength": strength, "score": sc})
     order = list(CATALOGUE)
     out.sort(key=lambda r: (STRENGTHS.index(r["strength"]), -r["score"], order.index(r["key"])))

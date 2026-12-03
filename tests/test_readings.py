@@ -90,7 +90,7 @@ class ReadingsTests(unittest.TestCase):
                                                                  "took or gave the green of Bell Street [E]"))
         self.assertTrue(self.w["suggested_checks"][1].startswith("In SCATS History for 08:15-08:30, find why phases B "
                                                                  "and D ran longer or more often"))
-        self.assertTrue(any("during 08:00-08:15" in c for c in self.w["suggested_checks"]))
+        self.assertEqual(len(self.w["suggested_checks"]), 2)        # the weak readings bring no check (3 Dec 2026)
         self.assertEqual(d001.kept_points(self.w, self.ev), [])
         self.assertEqual(d001.causal(self.w), [])
 
@@ -201,7 +201,11 @@ class SubsystemStatusTests(unittest.TestCase):
         self.assertEqual(top["key"], "other_phases")
         self.assertIn("the subsystem's active cycle stayed at 120.0 s while the site's measured cycles varied", " ".join(top["for"]))
         plan = next(r for r in ev["readings"] if r["key"] == "plan")
-        self.assertIn("held by a plan, coordination or a configured minimum", " ".join(plan["for"]))
+        # above the required cycle in 13 of 13 records, but the usual gap is not known: not a point (3 Dec 2026)
+        self.assertNotIn("held by a plan, coordination or a configured minimum", " ".join(plan["for"]))
+        ctx["status"] = {**ctx["status"], "usual": {"cl_mean": 120.0, "rl_mean": 117.0}}    # usually 3 s above, now 10.5 s
+        plan = next(r for r in d001.evidence(SITE, {"local": "p"}, detail(), None, ctx)["readings"] if r["key"] == "plan")
+        self.assertIn("a gap larger than its usual 3.0 s", " ".join(plan["for"]))
         d = d001.written(ev)["diagnosis"]
         self.assertNotIn("Subsystem saturation", d)                     # the subsystem state is evidence (1 Dec 2026)
         self.assertIn("the subsystem's active cycle stayed at 120.0 s", d)  # and enters the reading's points

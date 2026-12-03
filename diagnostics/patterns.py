@@ -35,6 +35,9 @@ DEFAULTS = {
     "count_drop_pct": 30, "count_drop_veh": 40, "count_collapse_pct": 60, "speed_usual_tolerance": 0.1,
     "count_rise_pct": 30, "count_rise_veh": 100, "queue_fell_ratio": 0.5,
     "min_volume": 50,
+    # practical size of a finding (review of the PM peak, 3 Dec 2026): below these, a finding outside its range is small
+    "minor_volume_veh": 40, "minor_volume_pct": 20, "minor_green_pp": 5, "minor_stability": 10, "minor_cycle_s": 10,
+    "road_speed_tolerance": 0.1,
 }
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
@@ -60,7 +63,7 @@ def volumes(site: dict) -> dict[str, dict]:
         if a.get("current") is None or a.get("usual") is None or a["status"] == INSUFFICIENT:
             continue
         out[approach_label(a)] = {"now": float(a["current"]), "usual": float(a["usual"]), "status": a["status"],
-                                  "direction": a.get("direction")}
+                                  "direction": a.get("direction"), "p_low": a.get("p_low"), "p_high": a.get("p_high")}
     return out
 
 
@@ -282,3 +285,54 @@ def not_rising(site: dict, rules: dict | None = None) -> bool:
     return bool(vols) and all(v["now"] <= v["usual"] * (1 + c["volume_not_higher_pct"] / 100) or v["status"] != ABNORMAL
                               for v in vols.values()) \
         and sum(v["now"] for v in vols.values()) <= sum(v["usual"] for v in vols.values()) * (1 + c["volume_not_higher_pct"] / 100)
+
+
+def road_unaffected(tomtom: dict | None, link_speed: dict | None, rules: dict | None = None) -> str | None:
+    """A sentence when road users were not worse off: the link speed within 10% of usual (or faster) on every
+    approach that has one, at least two of them, and no TomTom queue grown 1.5 times and by 50 m. None otherwise
+    (review of the PM peak, 3 Dec 2026: at most small-change Red sites every link speed was usual, and nothing said so)."""
+    c = settings(rules)
+    rd = road(tomtom, link_speed)
+    speeds = {k: r for k, r in rd.items() if "speed" in r}
+    if len(speeds) < 2:
+        return None
+    if any(r["speed"] < (1 - c["road_speed_tolerance"]) * r["speed_usual"] for r in speeds.values()):
+        return None
+    if any(_queue_worse(r, c, c["queue_ratio"], c["queue_rise_m"]) for r in rd.values()):
+        return None
+    return (f"the link speed on every approach with one ({len(speeds)}) was within {c['road_speed_tolerance'] * 100:.0f}% of "
+            "usual or faster")
+
+
+def small_findings(site: dict, rules: dict | None = None) -> list[str] | None:
+    """The findings in words when every one is below its practical size (volume under 40 veh/30 min or 20%, green
+    under 5 percentage points, stability under 10 points lower, cycle under 10 s from usual); None when any is not."""
+    c = settings(rules)
+    out = []
+    for a in site["q1"]["approaches"]:
+        if a["status"] != ABNORMAL:
+            continue
+        d = a["current"] - a["usual"]
+        if abs(d) >= c["minor_volume_veh"] and abs(100 * d / a["usual"]) >= c["minor_volume_pct"]:
+            return None
+        out.append(f"{approach_label(a)} {d:+.0f} veh/30 min ({100 * d / a['usual']:+.0f}%)")
+    comps = site["q3"]["components"]
+    for a in comps["phase_service"]["approaches"]:
+        if a["status"] != ABNORMAL or a.get("usual") is None:
+            continue
+        d = a["current"] - a["usual"]
+        if abs(d) >= c["minor_green_pp"]:
+            return None
+        out.append(f"green to {approach_label(a)} {d:+.1f} percentage points")
+    st, cl = comps["cycle_stability"], comps["cycle_length"]
+    if st["status"] == ABNORMAL:
+        d = st["current"] - st["usual"]
+        if -d >= c["minor_stability"]:
+            return None
+        out.append(f"Cycle Stability {d:+.1f} points")
+    if cl["status"] == ABNORMAL:
+        d = cl["current"] - cl["usual"]
+        if abs(d) >= c["minor_cycle_s"]:
+            return None
+        out.append(f"cycle {d:+.1f} s")
+    return out or None

@@ -139,8 +139,46 @@ class UsualFactsTests(unittest.TestCase):
         ev = d001.evidence(s, {"local": "p"}, control=control("4449", 82, 77, 22, cl=159.7, rl=147.9, cl_u=160.2))
         self.assertEqual(ev["usual_facts"], ["cycle length (160.1 s against 159.8 s)",
                                              "the degree of saturation (mean 82 against 77)"])
-        self.assertIn("Within usual: cycle length (160.1 s against 159.8 s) and the degree of saturation (mean 82 "
-                      "against 77).", d001.findings(ev)[0])
+        labels = d001.d001_labels(ev["readings"][0]["strength"])
+        first = d001.kept_sentences(d001.written(ev)["diagnosis"], ev, labels).split("\n")[0]
+        self.assertTrue(first.endswith("Within usual: cycle length (160.1 s against 159.8 s) and the degree of "
+                                       "saturation (mean 82 against 77)."))      # kept by the code, last
+
+
+class SmallChangeTests(unittest.TestCase):
+    """SCATS 944 Centre / Lower Dandenong Road, Tue 24 Nov 17:00 (review of the PM peak, 3 Dec 2026): every finding
+    below its practical size and every link speed usual, yet 'Unusual demand' and three generic checks."""
+
+    def ev(self):
+        s = site("944", [approach("Centre Dandenong Road", "S", 198, 170, 152, 181.8, "ABNORMAL", "HIGH"),
+                         approach("Lower Dandenong Road", "W", 820, 761, 654.8, 815.4),
+                         approach("Lower Dandenong Road", "E", 860, 759, 755.6, 858.0, "ABNORMAL", "HIGH")],
+                 [approach("Lower Dandenong Road", "E", 72.7, 76.2, 73.9, 78.9, "ABNORMAL", "LOW")],
+                 cycle=measure(128.5, 130.0, 130.0, 130.0), stability=measure(92.1, 100.0, 100.0, 100.0, "ABNORMAL", "POORER"))
+        speeds = {"Centre Dandenong Road [S]": (None, None, 42.1, 42.9), "Lower Dandenong Road [W]": (None, None, 34.2, 36.3),
+                  "Lower Dandenong Road [E]": (None, None, 56.3, 57.3)}
+        return d001.evidence(s, {"local": "p"}, road=road(speeds))
+
+    def test_small_changes_are_said_and_monitored(self):
+        ev = self.ev()
+        self.assertEqual(ev["small_findings"], ["Centre Dandenong Road [S] +28 veh/30 min (+16%)",
+                                                "Lower Dandenong Road [E] +101 veh/30 min (+13%)",
+                                                "green to Lower Dandenong Road [E] -3.5 percentage points",
+                                                "Cycle Stability -7.9 points"])
+        self.assertEqual(ev["road_unaffected"], "the link speed on every approach with one (3) was within 10% of usual "
+                                                "or faster")
+        self.assertTrue(all(r["strength"] == "Weak" for r in ev["readings"]))
+        self.assertEqual(d001.opposite_approaches(ev), [])            # -3.5 pp is too small to oppose its demand
+        w = d001.written(ev)
+        self.assertEqual(len(w["suggested_checks"]), 1)
+        self.assertTrue(w["suggested_checks"][0].startswith("No signal action is indicated by these data: monitor"))
+        first = d001.kept_sentences(w["diagnosis"], ev, d001.d001_labels("Weak")).split("\n")[0]
+        self.assertTrue(first.startswith("What the data show: The changes are small (Centre Dandenong Road [S] +28 "
+                                         "veh/30 min (+16%); "))
+        self.assertIn("and road users were not worse off.", first)
+        self.assertIn("Within usual: road users (the link speed on every approach with one (3) was within 10% of usual "
+                      "or faster).", first)                         # the cycle is outside its zero-width range: not usual
+
 
 
 if __name__ == "__main__":

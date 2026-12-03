@@ -303,7 +303,8 @@ def cmd_audit_reports(args):
         print("--llm-diagnosis needs the LLM (OPENAI_API_KEY and OPENAI_MODEL in .env).")
         return 1
     batch = report_audit.run(svc, periods, args.out_dir, amber_speed=not args.no_amber_speed, resume=args.resume,
-                             rescreen=args.rescreen, persistence=args.persistence, llm_diagnosis=args.llm_diagnosis)
+                             rescreen=args.rescreen, persistence=args.persistence, llm_diagnosis=args.llm_diagnosis,
+                             only=args.only)
     print("Saved:", batch)
     return 0
 
@@ -639,6 +640,9 @@ def main(argv=None) -> int:
     p.add_argument("--llm-diagnosis", action="store_true",
                    help="experiment: beside every Red report, the LLM's own diagnosis from the numbered facts of the "
                         "same click, verified by code (one more LLM call per Red site; <period>/llm_diagnosis.html)")
+    p.add_argument("--only", nargs="+", metavar="SITE",
+                   help="report only these SCATS sites, in every period (the network is still screened); writes "
+                        "by_site.html with each site's category and report in every period")
     p.add_argument("--fake", action="store_true", help="use the demo store")
     p.add_argument("--sites", type=int, default=48)
     p.add_argument("--out-dir", default=str(ROOT / "out"))

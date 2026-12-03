@@ -37,9 +37,9 @@ class Q4WordingTests(unittest.TestCase):
                       "volume on A St [N].", a["diagnosis"])
         self.assertIn("\nOther readings: A subsystem decision (cycle, plan or coordination) (weak)", a["diagnosis"])
         self.assertTrue(a["diagnosis"].startswith("What the data show: Traffic differs"))
-        self.assertTrue(a["suggested_checks"][0].startswith("Verify whether the longer cycle was SCATS's adaptive "
-                                                            "response or a plan or coordination change"))
-        self.assertIn("coordination (linking and offsets)", a["suggested_checks"][0])
+        # the signals following demand, with no relation and no recurrence: one check, to monitor (3 Dec 2026)
+        self.assertEqual(a["suggested_checks"], ["The signals followed the demand on A St [N]: no signal action is "
+                                                 "indicated; monitor whether it recurs on the same weekday."])
         self.assertEqual(llm_problems(a), [])
 
     def test_cycle_change_without_matching_demand(self):
@@ -67,8 +67,9 @@ class Q4WordingTests(unittest.TestCase):
                       a["diagnosis"])
         self.assertIn("Most likely reading (evidence: Moderate): A local controller response", a["diagnosis"])
         self.assertTrue(a["suggested_checks"][0].startswith("Verify phase service on A St [N] against its demand"))
-        self.assertTrue(a["suggested_checks"][1].startswith("Verify phase service on B Rd [E]"))
-        self.assertTrue(a["suggested_checks"][2].startswith("Verify whether the longer cycle"))
+        # B Rd [E] (more green with more volume) is a weak demand reading: no check of its own (3 Dec 2026)
+        self.assertTrue(a["suggested_checks"][1].startswith("Verify whether the longer cycle"))
+        self.assertEqual(len(a["suggested_checks"]), 2)
 
     def test_plain_normal_measures_stay_in_the_table(self):
         ev = evidence(traffic=[("A St [N]", "HIGH")], service=[("A St [N]", "LOW")], same=["A St [N]"])

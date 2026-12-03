@@ -111,6 +111,9 @@ def evidence(site: dict, period: dict, detail: dict | None = None, schema: dict 
     ev["shared_minor"] += [k for p in ev["patterns"] if p["key"] == "green_against_group" for k in p.get("group", [])
                            if k not in ev["shared_minor"]]
     ev["demand_not_rising"] = pt.not_rising(site, rules)
+    ev["green_pp"] = pt.settings(rules)["minor_green_pp"]
+    ev["road_unaffected"] = pt.road_unaffected(road.get("tomtom"), road.get("link_speed"), rules)
+    ev["small_findings"] = None if ev["patterns"] else pt.small_findings(site, rules)
     ev["usual_facts"] = usual_facts(site, ev)
     ev["readings"] = rd_mod.readings(ev)
     return ev
@@ -137,10 +140,11 @@ def usual_facts(site: dict, ev: dict) -> list[str]:
     stability or green; the saturation when it is near usual; the volume of normal approaches that share phases with
     a phase-service finding. Measures already stated in a relation are left out."""
     from .. import patterns as pt
-    out = []
+    out = [f"road users ({ev['road_unaffected']})"] if ev.get("road_unaffected") else []
     said = " ".join(p["fact"] for p in ev.get("patterns") or [])
     cl = ev["signal"]["cycle_length_s"]
-    if cl["status"] == NORMAL and cl.get("current") is not None and cl.get("usual") is not None and "The cycle was" not in said:
+    if cl["status"] == NORMAL and cl.get("position") == "within its normal range" and cl.get("usual") is not None \
+            and "The cycle was" not in said:
         out.append(f"cycle length ({cl['current']:.1f} s against {cl['usual']:.1f} s)")
     st = ((ev.get("control") or {}).get("status")) or {}
     n, u = st.get("now") or {}, st.get("usual") or {}
@@ -153,7 +157,9 @@ def usual_facts(site: dict, ev: dict) -> list[str]:
     named = {p.get("approach") for p in ev.get("patterns") or []}
     for k in flagged:
         for m, p in sets.items():
-            if p == sets.get(k) and m in vols and vols[m]["status"] == NORMAL and m not in named and len(out) < 3 \
+            v = vols.get(m)
+            inside = v and v.get("p_low") is not None and v["p_low"] <= v["now"] <= v["p_high"]
+            if p == sets.get(k) and inside and v["status"] == NORMAL and m not in named and len(out) < 3 \
                     and not any(m in x for x in out):
                 out.append(f"the volume on {m} ({vols[m]['now']:.0f} against {vols[m]['usual']:.0f} veh/30 min)")
     return out[:3]
@@ -247,8 +253,7 @@ def kept_points(answer: dict, ev: dict) -> list[str]:
         end = p["fact"].rsplit(": ", 1)[-1].rstrip(".").lower()
         if end not in text:
             problems.append(f'drops the relation "{end}"')
-    if ev.get("usual_facts") and "within usual" not in text:
-        problems.append('drops "Within usual"')
+
     table = ev.get("readings") or []
     if table:
         label = d001_labels(table[0]["strength"])[1].lower()
@@ -303,8 +308,10 @@ def opposite_approaches(ev: dict) -> list[str]:
     whose phases also serve a busier approach (its green follows that one)."""
     traffic = {a["approach"]: a["direction"] for a in ev["traffic"]["abnormal_approaches"]}
     minor = set(ev.get("shared_minor") or [])
+    pp = ev.get("green_pp", 0)
     return [a["approach"] for a in ev["signal"]["phase_service"]["abnormal_approaches"]
-            if traffic.get(a["approach"]) not in (None, a["direction"]) and a["approach"] not in minor]
+            if traffic.get(a["approach"]) not in (None, a["direction"]) and a["approach"] not in minor
+            and abs(a.get("difference_pp") or 0) >= pp]
 
 
 def findings(ev: dict) -> tuple[str, str, str, str]:
@@ -341,8 +348,6 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
                      f"is {OPPOSITE} for that approach.")
     # relations between measures, then what did not change (review of 3 Dec 2026)
     shown += [p["fact"] for p in ev.get("patterns") or []]
-    if ev.get("usual_facts"):
-        shown.append("Within usual: " + _and(ev["usual_facts"]) + ".")
     # Review of 1 Dec 2026 (reports too long): the findings only. The quarter-hour timing, the phase shares and the
     # subsystem state are in the supporting evidence and enter the reading's points where they discriminate.
     # caveats the LLM must keep (kept_points): stated here, since the other readings are now named only (1 Dec 2026)
@@ -468,7 +473,37 @@ def written(ev: dict) -> dict:
         if p["check"].replace("the period", window) not in checks:
             checks.append(p["check"].replace("the period", window))
     covered = set()
-    for r in ev.get("readings") or []:
+    table = ev.get("readings") or []
+    # small changes: one check, to monitor (review of the PM peak, 3 Dec 2026: 13 of 35 Red sites had only findings
+    # below their practical size and still got three generic checks)
+    if ev.get("small_findings"):
+        hist = ev.get("persistence") or {}
+        again = (f" (it was Red or Amber at this time in {hist['weeks_flagged']} of the previous {hist['weeks_screened']} "
+                 "screened weeks)") if hist.get("weeks_flagged") else ""
+        checks.append("No signal action is indicated by these data: monitor this site at this time" + again + "; if it "
+                      "is flagged again on the same weekday, compare the reference weeks with current demand and review "
+                      "whether the plan's maximums and splits fit it.")
+        checks += [c for k, c in found if k == "data" and c not in checks and "detector" in c]
+        return {"diagnosis": diagnosis, "supporting_evidence": support, "suggested_checks": checks[:MAX_CHECKS]}
+    # SCATS following a demand change, with no relation between measures: the check depends on whether it recurs
+    if table and table[0]["key"] == "demand" and not ev.get("patterns"):
+        hist = ev.get("persistence") or {}
+        busier = _and([a["approach"] for a in t["abnormal_approaches"] if a["direction"] == "HIGH"] or ["the site"])
+        if hist.get("weeks_flagged", 0) >= 2:
+            checks.append(f"The signals followed the demand on {busier}, and the site was Red or Amber at this time in "
+                          f"{hist['weeks_flagged']} of the previous {hist['weeks_screened']} screened weeks: confirm in SCATS "
+                          f"History for {window} which phases ran to their maximum, and review whether the plan's maximum "
+                          "cycle and splits for this time fit the higher demand.")
+        else:
+            checks.append(f"The signals followed the demand on {busier}"
+                          + (" and road users were not worse off" if ev.get("road_unaffected") else "")
+                          + ": no signal action is indicated; monitor whether it recurs on the same weekday.")
+        covered.add("demand")
+        table = table[1:]
+    for i, r in enumerate(table):
+        if r["strength"] == "Weak" and (i > 0 or covered):
+            covered.add(r["key"])                       # a weak other reading brings no check of its own
+            continue
         targeted = rd_mod.check_for(r, ev, window) if view else None
         if targeted:
             if targeted not in checks:
@@ -492,7 +527,7 @@ code with a strength of evidence; the first one is the most likely reading. Rule
     detector or mapping caveat when it has one (keep it); no quarter-hour values and no phase-by-phase shares here
     (they are in the supporting evidence). Keep every sentence that relates two measures and ends with a conclusion
     after a colon (e.g. "...: throughput was limited by something other than demand.") with that conclusion word for
-    word, and keep the "Within usual:" sentence: what did not change is part of the finding.
+    word. Do not write a "Within usual" sentence or say that the changes are small: the code adds both.
   * Most likely reading: name the first reading exactly as written in the table (e.g. "green given to other
     phases") and explain it from its points "for", connecting them in time order where the evidence allows (e.g. the
     volume rose in the first quarter-hour, then the cycle varied and the green moved in the second). Mention its
@@ -546,9 +581,32 @@ def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: 
                           required={"diagnosis": named + labels, "supporting_evidence": named},
                           validate=lambda answer: contradictions(answer, ev) + kept_points(answer, ev) + causal(answer),
                           prepare=lambda answer: assemble_parts(answer, labels))
-    worded["answer"]["diagnosis"] = lines(worded["answer"]["diagnosis"], labels)
+    worded["answer"]["diagnosis"] = kept_sentences(lines(worded["answer"]["diagnosis"], labels), ev, labels)
     return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
             "evidence": ev, "method_note": METHOD_NOTE, **worded}
+
+
+def small_sentence(ev: dict) -> str | None:
+    if not ev.get("small_findings"):
+        return None
+    return ("The changes are small (" + "; ".join(ev["small_findings"]) + ")"
+            + (" and road users were not worse off" if ev.get("road_unaffected") else "") + ".")
+
+
+def kept_sentences(diagnosis: str, ev: dict, labels: list[str]) -> str:
+    """The sentences the code keeps word for word, added to "What the data show" after the wording (review of the PM
+    peak, 3 Dec 2026: the LLM merged "Within usual" with other findings, and once called a value outside its range
+    usual): the small-change sentence first, "Within usual: ..." last."""
+    head, sep, rest = diagnosis.partition("\n")
+    if not head.startswith(labels[0]):
+        return diagnosis
+    body = head[len(labels[0]):].strip()
+    small = small_sentence(ev)
+    if small:
+        body = small + " " + body
+    if ev.get("usual_facts"):
+        body = body.rstrip() + " Within usual: " + _and(ev["usual_facts"]) + "."
+    return f"{labels[0]} {body}" + sep + rest
 
 
 MAIN_LABEL = re.compile(r"most\s+likely\s+reading\s*(?:\(\s*(?:strength\s+of\s+)?(?:evidence\s*[:=-]?\s*)?"

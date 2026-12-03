@@ -280,3 +280,20 @@ green higher). Changes:
 Contract and categories are unchanged. `rules.json` has the new "patterns" block (configuration version changes; the
 baseline version does not). The thresholds are engineering judgement for the methodology owner to confirm.
 
+## 18. Update of 3 Dec 2026: size of the findings, the usual state, checks that fit
+
+From the review of the 35 Red reports of the weekday PM peak (24 Nov 2026, version of §17): the relations gave
+specific diagnoses and checks at 11 sites; at the others the reading over-stated small changes and the checks were the
+same generic three. Contract, categories and baseline are unchanged.
+
+| Change | Why (PM peak review) |
+|---|---|
+| "Held above the required cycle" is a point for a subsystem decision only when the gap is 5 s larger than the usual gap (`usual.cl_mean - usual.rl_mean`) | A coordinated or fixed-cycle site runs above its required cycle every week; 9 of 35 plan readings rested on that usual state |
+| "The change on X is concentrated in <quarter-hour>" weighs 1 | The rise or fall of a peak within 30 minutes led "unusual demand" at 6 sites |
+| The opposite-direction sentence and its points need a green change of 5 percentage points (`patterns.minor_green_pp`) | Written for -0.3 pp (4882) and -3.5 pp (944, 2014) |
+| "Road users were not worse off" when the link speed is within 10% of usual (or faster) on every approach with one (at least two) and no TomTom queue grew 1.5 times and 50 m; it counts against "capacity" and "unusual demand" | Most small-change sites had every link speed usual, and nothing said so |
+| Small changes: when every finding is below its practical size (volume under 40 veh/30 min or 20%, green under 5 pp, stability under 10 points, cycle under 10 s; `patterns.minor_*`) and no relation fired, "What the data show" starts "The changes are small (...)", every reading is Weak, and the one check is to monitor | 13 of 35 sites, e.g. 5246 (stability 0.04 below its range) read as "Unusual demand (Strong)" |
+| SCATS following demand with no relation: one check, by recurrence (monitor; or, when Red or Amber in 2 of the previous 3 weeks, review the plan's maximum cycle and splits); a Weak other reading brings no check | The adaptation sites got "phases of the busier approaches", "incidents" and "subsystem" checks |
+| "Within usual:" and the small-change sentence are added by the code after the wording (the LLM cannot merge or change them); "Within usual" names only values inside their normal range | The LLM merged it with other findings (623) and called a cycle outside its range usual (1741) |
+| `audit-reports --only SITE ...` reports only chosen sites in every period and writes `by_site.html` | Review of chosen sites across periods without running every report |
+

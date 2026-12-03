@@ -253,7 +253,12 @@ def screen_history(svc, end, weeks: int = 4, earlier: int = 2, progress=print) -
 
 
 def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, resume: bool = False,
-        progress=print, rescreen: bool = False, persistence: bool = False, llm_diagnosis: bool = False) -> Path:
+        progress=print, rescreen: bool = False, persistence: bool = False, llm_diagnosis: bool = False,
+        only: list[str] | None = None) -> Path:
+    """only: report these sites alone (every period; the screening still covers the network), and write by_site.md
+    with each site's category and report in every period, for a review of chosen sites (3 Dec 2026)."""
+    only = [str(x) for x in only] if only else None
+    by_site: dict[str, list[str]] = {x: [] for x in only or []}
     batch = Path(out_dir) / "report_audit" / datetime.now().strftime("%Y%m%d_%H%M")
     batch.mkdir(parents=True, exist_ok=True)
     index = batch / "index.csv"
@@ -285,7 +290,15 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                   "", "A: the current report (code diagnosis, LLM wording). B: the LLM's own diagnosis from the numbered "
                   "facts of the same click, verified by code (citations, numbers, no certain cause, at most 3 checks).",
                   ""]
-            reds = [s for s in p["sites"] if s["category"] == RED]
+            reds = [s for s in p["sites"] if s["category"] == RED and (not only or s["site"] in only)]
+            if only:
+                cats = {s["site"]: s for s in p["sites"]}
+                for x in only:
+                    s = cats.get(x)
+                    if s is None:
+                        by_site[x] += [f"### {label}: not in the run", ""]
+                    elif s["category"] != RED and s["category"] not in AMBERS:
+                        by_site[x] += [f"### {label}: {s.get('label') or s['category']}", ""]
             for k, s in enumerate(reds, 1):
                 try:
                     r = svc.diagnose(run_id, s["site"], reuse=resume)
@@ -296,6 +309,8 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                     continue
                 md = r["report"]["markdown"].replace("\n### ", "\n#### ").replace("\n## ", "\n### ")
                 red += ["## " + md[2:] if md.startswith("# ") else md, ""]
+                if only:
+                    by_site[s["site"]] += [f"### {label}: Red", "", md.split("\n", 1)[-1].replace("\n### ", "\n#### "), ""]
                 rejected = [f"{t['template_id']}: {t['rejected']}" for t in (r.get("templates") or {}).values() if t.get("rejected")]
                 red += [f"- LLM answer not used (code wording shown) - {x}" for x in rejected] + ["", "---", ""]
                 d002 = (r.get("templates") or {}).get("D002")
@@ -324,7 +339,7 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
             (folder / "red.html").write_text(examples.to_html("\n".join(red), f"{label} - Red reports"), encoding="utf-8")
 
             amber = [f"# {label} - Amber evidence", "", f"Run `{run_id}` - **{p['period']['local']}**", ""]
-            ambers = [s for s in p["sites"] if s["category"] in AMBERS]
+            ambers = [s for s in p["sites"] if s["category"] in AMBERS and (not only or s["site"] in only)]
             for k, s in enumerate(ambers, 1):
                 speed = None
                 if amber_speed:
@@ -333,6 +348,9 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                     except Exception as exc:  # noqa: BLE001
                         amber += [f"- SCATS {s['site']}: link speed failed ({type(exc).__name__})"]
                 amber += examples._evidence(s) + examples._speed(speed) + ["---", ""]
+                if only:
+                    by_site[s["site"]] += [f"### {label}: {s.get('label') or s['category']}", ""] + \
+                        [x.replace("## ", "#### ", 1) if x.startswith("## ") else x for x in examples._evidence(s)] + [""]
                 row = _row(label, p, run_id, s, None, speed, {})
                 details.write(json.dumps(detail(label, p, run_id, s, None, speed), default=str) + "\n")
                 writer.writerow(row)
@@ -341,11 +359,21 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                     progress(f"  Amber {k}/{len(ambers)}")
                     fh.flush()
             for s in p["sites"]:                               # every other site, for network-wide distributions
+                if only and s["site"] not in only:
+                    continue
                 if s["category"] != RED and s["category"] not in AMBERS:
                     details.write(json.dumps(detail(label, p, run_id, s, None, None), default=str) + "\n")
             (folder / "amber.md").write_text("\n".join(amber), encoding="utf-8")
             (folder / "amber.html").write_text(examples.to_html("\n".join(amber), f"{label} - Amber evidence"), encoding="utf-8")
     details.close()
+    if only:
+        page = ["# Chosen sites in every period", ""]
+        for x in only:
+            reds_n = sum(1 for line in by_site[x] if line.startswith("### ") and line.endswith(": Red"))
+            page += [f"## SCATS {x} - Red in {reds_n} of {len(periods)} periods", ""] + by_site[x] + ["---", ""]
+        (batch / "by_site.md").write_text("\n".join(page), encoding="utf-8")
+        (batch / "by_site.html").write_text(examples.to_html("\n".join(page), "Chosen sites in every period"),
+                                            encoding="utf-8")
     if dx_file:
         dx_file.close()
     (batch / "summary.md").write_text(summary(counts, rows, verdicts, svc) + readings_summary(red_details)

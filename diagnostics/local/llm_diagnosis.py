@@ -136,6 +136,8 @@ def facts(site: dict, r: dict) -> tuple[list[str], dict]:
         add("Relation: " + pt["fact"])
     if ev.get("usual_facts"):
         add("Within usual: " + "; ".join(ev["usual_facts"]) + ".")
+    if ev.get("small_findings"):
+        add("Size: every finding is below its practical size (" + "; ".join(ev["small_findings"]) + ").")
     for d in ev.get("tolerated_detectors") or []:
         add(f"Detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes; the volume of its "
             "approach may be under-counted.")
