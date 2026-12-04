@@ -90,6 +90,37 @@ class LLMDiagnosisTests(unittest.TestCase):
             self.assertIn("llm_diagnosis.html", (batch / "index.html").read_text(encoding="utf-8"))
 
 
+class LedReportTests(unittest.TestCase):
+    """4 Dec 2026: the report's diagnosis is the LLM's own, verified by code, at the length of the code report."""
+
+    def test_the_verified_llm_diagnosis_is_the_report(self):
+        svc, run, site, _ = red_report()
+        svc.llm = StubLLM(lambda user: {**good(user), "most_likely": {**good(user)["most_likely"], "confidence": "High"}}
+                          if "facts" in user else {})
+        r = svc.diagnose(run, site["site"], reuse=False)
+        d1 = r["templates"]["D001"]
+        self.assertEqual(d1["generated_by"], "llm-led:stub")
+        text = d1["answer"]["diagnosis"]
+        self.assertTrue(text.startswith("What the data show: Volume was "))
+        self.assertIn("\nMost likely reading (evidence: Strong): ", text)
+        self.assertNotIn("[E", text)                                  # citations are kept in the record, not shown
+        self.assertEqual(d1["answer"]["suggested_checks"], ["Verify the phase calls on the approach in SCATS History."])
+
+    def test_a_long_answer_falls_back_to_the_code_reading(self):
+        svc, run, site, _ = red_report()
+
+        def long(user):
+            if "facts" not in user:
+                return {}
+            a = good(user)
+            a["most_likely"]["reasoning"] = " ".join(["The volume rose well above its usual value [E2]."] * 6)
+            return a
+        svc.llm = StubLLM(long)
+        d1 = svc.diagnose(run, site["site"], reuse=False)["templates"]["D001"]
+        self.assertEqual(d1["generated_by"], "code")
+        self.assertIn("reasoning too long", d1["led_rejected"])
+
+
 class OnlyTests(unittest.TestCase):
     def test_only_chosen_sites_in_every_period(self):
         svc, run, site, _ = red_report()

@@ -234,10 +234,11 @@ class DiagnosticsService:
                 measured = d002.measure(self.source, s, period, self.settings.rules)
             except Exception:  # noqa: BLE001 - D002 reports the failure itself
                 measured = None
-        r1 = (d001.run(s, p["period"], self.llm, detail, self.settings.schema, control, hist,
-                       {"tomtom": measured, "link_speed": link_speed}, self.settings.rules)
-              if "D001" in templates else None)
         r2 = d002.run(self.source, s, period, self.settings.rules, self.llm, measured) if "D002" in templates else None
+        r1 = (d001.run(s, p["period"], self.llm, detail, self.settings.schema, control, hist,
+                       {"tomtom": measured, "link_speed": link_speed}, self.settings.rules,
+                       (r2 or {}).get("evidence"))
+              if "D001" in templates else None)
         report = assemble(s, p["period"], r1, r2, link_speed,
                           reference_text(period, self.settings.rules))
         registry = self.settings.rules.get("contract", {}).get("template_ids", {})

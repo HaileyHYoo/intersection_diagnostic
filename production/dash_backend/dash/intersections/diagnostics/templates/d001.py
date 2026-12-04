@@ -583,13 +583,34 @@ supporting_evidence (list of strings), suggested_checks (list of strings)."""
 
 def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: dict | None = None,
         control: dict | None = None, persistence: dict | None = None, road: dict | None = None,
-        rules: dict | None = None) -> dict:
+        rules: dict | None = None, tomtom_evidence: dict | None = None) -> dict:
     """detail: the quarter-hour records read on click (detail.safe_detail); control: the subsystem context
     (subsystems.context); road: TomTom and link speed for the relations (patterns.py). Without them the report is
     written from the 30-minute values."""
     spec = definition(TEMPLATE)
     ev = evidence(site, period, detail, schema, control, persistence, road, rules)
     draft = written(ev)
+    # LLM-led (4 Dec 2026): the LLM diagnoses from the numbered facts and the code verifies; on rejection, the code's
+    # reading worded by the LLM as before
+    led_rejected = None
+    if llm is not None and ((rules or {}).get("d001") or {}).get("mode", "llm_led") == "llm_led":
+        from . import d001_led
+        x = d001_led.diagnose(llm, site, ev, tomtom_evidence, (road or {}).get("link_speed"))
+        if not x["problems"]:
+            strength, text, checks = d001_led.report(x["answer"], small=bool(ev.get("small_findings")))
+            labels = d001_labels(strength)
+            answer = {"diagnosis": kept_sentences(text, ev, labels),
+                      "supporting_evidence": draft["supporting_evidence"], "suggested_checks": checks}
+            problems = contradictions(answer, ev) + causal(answer)
+            if not problems:
+                return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
+                        "evidence": ev, "method_note": METHOD_NOTE, "answer": answer,
+                        "generated_by": f"llm-led:{getattr(llm, 'model', '')}", "rejected": None,
+                        "led": {"facts": x["facts"], "answer": x["answer"], "code_reading": x["code"],
+                                "agrees": x["agrees"]},
+                        "code_draft": draft}
+            x["problems"] = problems
+        led_rejected = "; ".join(x["problems"])
     labels = d001_labels((ev["readings"][0]["strength"]) if ev["readings"] else "Weak")
     parts = split_parts(draft["diagnosis"], labels)
     shown = {**{k: v for k, v in draft.items() if k != "diagnosis"}, **parts}
@@ -602,6 +623,8 @@ def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: 
     worded["answer"]["diagnosis"] = kept_sentences(lines(worded["answer"]["diagnosis"], labels), ev, labels)
     worded["answer"]["suggested_checks"] = [c[0].upper() + c[1:] if isinstance(c, str) and c else c
                                             for c in worded["answer"].get("suggested_checks") or []]
+    if led_rejected:
+        worded["led_rejected"] = led_rejected
     return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
             "evidence": ev, "method_note": METHOD_NOTE, **worded}
 

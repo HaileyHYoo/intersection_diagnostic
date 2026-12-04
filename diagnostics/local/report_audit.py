@@ -312,6 +312,8 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                 if only:
                     by_site[s["site"]] += [f"### {label}: Red", "", md.split("\n", 1)[-1].replace("\n### ", "\n#### "), ""]
                 rejected = [f"{t['template_id']}: {t['rejected']}" for t in (r.get("templates") or {}).values() if t.get("rejected")]
+                rejected += [f"{t['template_id']} LLM-led diagnosis not used (code reading shown): {t['led_rejected']}"
+                             for t in (r.get("templates") or {}).values() if t.get("led_rejected")]
                 red += [f"- LLM answer not used (code wording shown) - {x}" for x in rejected] + ["", "---", ""]
                 d002 = (r.get("templates") or {}).get("D002")
                 row = _row(label, p, run_id, s, d002, r.get("link_speed"), r.get("templates") or {})

@@ -310,3 +310,33 @@ sentence and the monitor check read as intended at 314, 3567, 2167, 121, 1012, 2
 | A detector's low count supports a data reading only when a volume is lower than usual (the caveat itself stays) | 4449: a volume 50% above usual read as a data issue from detector 10's under-count |
 | The generic checks of the other findings are added only for readings that are not Weak | 4119 Sunday, 2350 PM: a monitor check followed by two generic checks |
 
+Follow-up (final review of the 20 sites, run of 4 Dec 2026, 30 Red reports): 1741 now states that phase C did not
+run (three periods) and checks the counts of Hacketts Road [N] first; 4626 reads a held cycle (subsystem decision) with
+one check; 4449 reads a capacity limit on Albert Street [W]; the small-change and adaptation sites have one check.
+Fixes: a relation used as a point keeps a street name's capital ("Bulla Road"); every check starts with a capital; a
+phase that did not run comes before the green relations, and at most one check per kind of relation; a quarter-hour
+with a steady cycle counts as "the usual cycle" only when that cycle is inside its normal range (4626: a steady 74 s
+against a usual 140 s).
+
+## 20. Update of 4 Dec 2026: the LLM diagnoses the Red site (LLM-led D001)
+
+The methodology owner wants the LLM to judge each Red site as an engineer would, at the length of the current report.
+`diagnostics/templates/d001_led.py` (new; the experiment of 2 Dec moved into production):
+
+- The LLM gets every fact of the click, numbered E1, E2 ... (screening values, quarter-hours, phases and shares,
+  subsystem, history, the relations between measures, "Within usual", "Size", TomTom with usual values, link speed) and
+  the code's reading as a second opinion. It returns what the data show (at most 3 sentences), the most likely reading
+  with its confidence and reasoning (at most 2 sentences), at most 2 other readings (one short sentence each) and at
+  most 3 checks, citing facts.
+- The code verifies, without judging the diagnosis: JSON and catalogue categories; every cited fact exists and both
+  main parts cite one; every number is in the facts; no certain cause and no "fault/failure/malfunction"; the
+  length per part; checks start with an allowed verb; a lower volume is never said to rise (and the reverse).
+- The verified answer is the report: citations removed, confidence High/Medium/Low shown as evidence
+  Strong/Moderate/Weak (Weak when every finding is small), the code adds the small-change and "Within usual"
+  sentences, the supporting evidence stays the code's. `generated_by` is `llm-led:<model>`; the facts, the LLM's answer
+  and the code's reading are kept in the record (`led`).
+- A rejected answer falls back to the code's reading worded by the LLM, as before (`led_rejected` in the record and in
+  the audit pages).
+- `rules.json` "d001.mode": "llm_led" (default) or "code". D002 now runs before D001 (its TomTom evidence is a fact).
+  Contract unchanged.
+

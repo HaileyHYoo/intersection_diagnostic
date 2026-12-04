@@ -21,6 +21,7 @@ import re
 
 from .. import llm as llm_mod
 from ..templates import readings as rd
+from ..templates import d001_led as led
 
 CATEGORIES = {**{k: v for k, v in rd.CATALOGUE.items()}, "other": "another explanation (stated)"}
 VERBS = ("verify", "check", "review", "confirm", "compare", "investigate", "monitor", "inspect")
@@ -64,172 +65,22 @@ Return JSON only:
  "difference": "one sentence when you disagree with the code's assessment, else empty"}"""
 
 
-def _n(x, d=1, unit=""):
-    return "n/a" if x is None else f"{x:.{d}f}{unit}"
-
-
 def facts(site: dict, r: dict) -> tuple[list[str], dict]:
-    """(numbered facts, the code's assessment) from the screening record and the saved report."""
+    """(numbered facts, the code's assessment) from the saved report (production: templates.d001_led.facts)."""
     t = r.get("templates") or {}
-    ev = (t.get("D001") or {}).get("evidence") or {}
-    ev2 = (t.get("D002") or {}).get("evidence") or {}
-    out = []
-    add = out.append
-    add(f"{site.get('name') or 'Site'} (SCATS {site['site']}), {ev.get('period') or ''}: flagged Red (traffic and "
-        "signal operation both differ from the site's history).")
-    from ..names import approach_label
-    for a in site["q1"]["approaches"]:
-        name = approach_label(a)
-        if a["status"] == "INSUFFICIENT DATA":
-            usual = f"; usual {_n(a.get('report_usual'))} from only {a.get('n_history')} weeks" if a.get("report_usual") is not None else ""
-            add(f"{name} volume: {_n(a.get('current'), 0)} veh/30 min; not assessed{usual}.")
-            continue
-        state = ("higher than usual, outside its normal range" if a["status"] == "ABNORMAL" and a["direction"] == "HIGH"
-                 else "lower than usual, outside its normal range" if a["status"] == "ABNORMAL" else "within its usual behaviour")
-        add(f"{name} volume: {_n(a['current'], 0)} veh/30 min against a usual {_n(a['usual'])} (normal range "
-            f"{_n(a['p_low'])}-{_n(a['p_high'])}, {a.get('n_history')} weeks): {state}.")
-    comps = site["q3"]["components"]
-    for key, label, unit in (("cycle_length", "Cycle length", " s"), ("cycle_stability", "Cycle Stability (0-100, higher is more stable)", "")):
-        c = comps[key]
-        if c["status"] == "INSUFFICIENT DATA":
-            add(f"{label}: not assessed.")
-        else:
-            add(f"{label}: {_n(c['current'])}{unit} against a usual {_n(c['usual'])}{unit} (normal range "
-                f"{_n(c['p_low'])}-{_n(c['p_high'])}): {'abnormal' if c['status'] == 'ABNORMAL' else 'normal'}.")
-    for a in comps["phase_service"]["approaches"]:
-        name = approach_label(a)
-        if a["status"] == "INSUFFICIENT DATA":
-            usual = f"; usual {_n(a.get('report_usual'))}% from only {a.get('n_history')} weeks" if a.get("report_usual") is not None else ""
-            add(f"{name} green share (share of the cycle of the phases serving it): {_n(a.get('current'))}%; not assessed{usual}.")
-            continue
-        state = {"HIGH": "more green than usual", "LOW": "less green than usual"}.get(a.get("direction"), "within its usual behaviour")
-        add(f"{name} green share (share of the cycle of the phases serving it): {_n(a['current'])}% against a usual "
-            f"{_n(a['usual'])}% (normal range {_n(a['p_low'])}-{_n(a['p_high'])}%): {state}.")
-    view = ev.get("quarter_view") or {}
-    q = view.get("quarters") or []
-    if len(q) == 2:
-        cl, cv, st = view.get("cycle_length_s") or [None, None], view.get("cycle_cv_pct") or [None, None], view.get("cycle_stability") or [None, None]
-        add(f"By quarter-hour ({q[0]}, then {q[1]}): cycle length {_n(cl[0])} s, {_n(cl[1])} s; cycle variation "
-            f"{_n(cv[0])}%, {_n(cv[1])}%; Cycle Stability {_n(st[0])}, {_n(st[1])}.")
-        for name, v in (view.get("volume") or {}).items():
-            if v and None not in v:
-                add(f"{name} volume by quarter-hour: {v[0]:.0f}, then {v[1]:.0f} vehicles per 15 minutes.")
-        for name, v in (view.get("green_share") or {}).items():
-            if v and None not in v:
-                add(f"{name} green share by quarter-hour: {v[0]:.1f}%, then {v[1]:.1f}%.")
-        for name, ph in (view.get("phases") or {}).items():
-            add(f"{name} is served by phases {ph.replace(',', ', ')}.")
-    shares = ev.get("phase_shares") or []
-    for s in rd.phase_share_sentences(shares, q) if shares else []:
-        add(s)
-    ctx = ev.get("control")
-    if rd.control_sentence(ctx):
-        add(rd.control_sentence(ctx))
-    if rd.status_sentence(ctx, q):
-        add(rd.status_sentence(ctx, q))
-    from ..persistence import sentence as history
-    if history(ev.get("persistence")):
-        add(history(ev.get("persistence")))
-    # relations between measures and what did not change (patterns.py, 3 Dec 2026): the LLM had every number but no
-    # fact relating them, and read most of these sites as demand
-    for pt in ev.get("patterns") or []:
-        add("Relation: " + pt["fact"])
-    if ev.get("usual_facts"):
-        add("Within usual: " + "; ".join(ev["usual_facts"]) + ".")
-    if ev.get("small_findings"):
-        add("Size: every finding is below its practical size (" + "; ".join(ev["small_findings"]) + ").")
-    for d in ev.get("tolerated_detectors") or []:
-        add(f"Detector {d['detector']} counted fewer than {d['threshold']} vehicles in 60 minutes; the volume of its "
-            "approach may be under-counted.")
-    for m in ev.get("mapping_checks") or []:
-        add(f"{m['approach']} has a usual {m['measure']} of {'100%' if m['measure'] == 'green share' else '0'}, which "
-            "points to the phase or link assignment.")
-    if ev2.get("available"):
-        for a in ev2.get("approaches") or []:
-            if not a.get("link"):
-                continue
-            u = a.get("usual") or {}
-            parts = [f"control delay {_n(a.get('control_delay_s'))} s (usual {_n(u.get('control_delay_s'))} s)",
-                     f"stops per vehicle {_n(a.get('stops_per_vehicle'), 2)} (usual {_n(u.get('stops_per_vehicle'), 2)})"]
-            if a.get("queue_adequate"):
-                parts.append(f"mean queue {_n(a.get('queue_mean_m'))} m (usual {_n(u.get('queue_mean_m'))} m)")
-            add(f"TomTom, {a['approach']} ({a.get('vehicles', 0)} probe vehicles): " + ", ".join(parts) + ".")
-        verdict = (ev2.get("comparison") or {}).get("agreement")
-        if verdict:
-            add(f"TomTom against the SCATS findings: {verdict} (greatest delay or longest queue on the SCATS-identified approaches).")
-    else:
-        add("TomTom delay and queue: unavailable for this site.")
-    speed = r.get("link_speed") or {}
-    for a in speed.get("approaches") or []:
-        if a.get("speed_kmh") is not None:
-            add(f"TomTom link speed, {a.get('approach') or a.get('link')}: {a['speed_kmh']:.1f} km/h (usual "
-                f"{_n(a.get('reference_kmh'))} km/h).")
-    numbered = [f"E{i}: {text}" for i, text in enumerate(out, 1)]
-    table = ev.get("readings") or []
-    code = {"most_likely": table[0]["key"] if table else None,
-            "readings": [{"category": x["key"], "strength": x["strength"], "for": x["for"][:4], "against": x["against"][:2]}
-                         for x in table[:4]]}
-    return numbered, code
+    return led.facts(site, (t.get("D001") or {}).get("evidence") or {}, (t.get("D002") or {}).get("evidence") or {},
+                     r.get("link_speed"))
 
 
-def validate(answer: dict | None, numbered: list[str]) -> list[str]:
-    if answer is None:
-        return ["the answer is not JSON"]
-    problems = [f"missing '{k}'" for k in ("what_the_data_show", "most_likely", "checks") if k not in answer]
-    if problems:
-        return problems
-    ml = answer.get("most_likely") or {}
-    if ml.get("category") not in CATEGORIES:
-        problems.append(f"unknown category {ml.get('category')!r}")
-    texts = [answer.get("what_the_data_show") or "", ml.get("reasoning") or "", ml.get("summary") or ""]
-    texts += [a.get("why_less_likely") or "" for a in answer.get("alternatives") or []]
-    texts += [c.get("action") or "" for c in answer.get("checks") or []]
-    cited = {int(x) for t in texts for x in CITE.findall(t)}
-    cited |= {int(f[1:]) for c in answer.get("checks") or [] for f in c.get("facts") or [] if re.fullmatch(r"E\d+", str(f))}
-    missing = sorted(i for i in cited if not 1 <= i <= len(numbered))
-    if missing:
-        problems.append("cites facts that do not exist: " + ", ".join(f"E{i}" for i in missing))
-    # each part cites facts (review of 2 Dec 2026: a rule per sentence rejected 215 of 307 answers for style only;
-    # every number is still checked against the facts below)
-    for part, text in (("what the data show", answer.get("what_the_data_show")), ("reasoning", ml.get("reasoning"))):
-        if not CITE.search(str(text or "")):
-            problems.append(f"{part} cites no fact")
-    plain = {"text": CITE.sub("", " ".join(texts))}
-    problems += [p for p in llm_mod.check(plain, ["text"], llm_mod.allowed_numbers(numbered)) if not p.startswith("missing")]
-    whole = " ".join(texts)
-    for hit in CAUSAL.finditer(whole):
-        if not re.search(r"\b(not|no|never|without|cannot)\b", whole[max(0, hit.start() - 40):hit.start()], re.I):
-            problems.append(f'states a cause ("{hit.group(0)}")')
-            break
-    checks = answer.get("checks") or []
-    if len(checks) > 3:
-        problems.append(f"{len(checks)} checks (at most 3)")
-    bad = [c.get("action", "")[:40] for c in checks if not str(c.get("action", "")).strip().lower().startswith(VERBS)]
-    if bad:
-        problems.append("checks not starting with an allowed verb: " + "; ".join(bad))
-    return problems
+def validate(answer, numbered):
+    return led.validate(answer, numbered)
 
 
 def diagnose(llm, site: dict, r: dict) -> dict:
-    """{'facts', 'code', 'answer', 'raw', 'problems', 'agrees'} for one Red site."""
-    numbered, code = facts(site, r)
-    user = json.dumps({"facts": numbered, "code_assessment": code}, ensure_ascii=False)
-    try:
-        raw = llm.complete(SYSTEM, user)
-    except Exception as exc:  # noqa: BLE001 - one site never stops the batch
-        return {"facts": numbered, "code": code, "answer": None, "raw": None,
-                "problems": [f"LLM call failed ({type(exc).__name__})"], "agrees": None}
-    answer = llm_mod.parse_json(raw)
-    if answer is None:                                  # 10 of 307 were broken JSON: one retry
-        try:
-            raw = llm.complete(SYSTEM + "\nReturn one valid JSON object only.", user)
-            answer = llm_mod.parse_json(raw)
-        except Exception:  # noqa: BLE001
-            pass
-    problems = validate(answer, numbered)
-    top = ((answer or {}).get("most_likely") or {}).get("category")
-    return {"facts": numbered, "code": code, "answer": answer, "raw": raw if answer is None else None,
-            "problems": problems, "agrees": (top == code["most_likely"]) if top and code["most_likely"] else None}
+    """The production LLM-led diagnosis (templates.d001_led) of a saved report, for the side-by-side pages."""
+    t = r.get("templates") or {}
+    return led.diagnose(llm, site, (t.get("D001") or {}).get("evidence") or {}, (t.get("D002") or {}).get("evidence") or {},
+                        r.get("link_speed"))
 
 
 def markdown(site: dict, r: dict, x: dict) -> list[str]:
