@@ -470,7 +470,11 @@ def written(ev: dict) -> dict:
     checks = [c for k, c in found if k == "data" and "assignment" in c]
     # the check of each relation between measures comes first (review of 3 Dec 2026: the generic checks were the
     # same at most sites), at most two
-    for p in (ev.get("patterns") or [])[:2]:
+    kinds = set()
+    for p in ev.get("patterns") or []:
+        if len(kinds) == 2 or p["key"] in kinds:        # at most two, one per kind of relation (1741: two green checks)
+            continue
+        kinds.add(p["key"])
         if p["check"].replace("the period", window) not in checks:
             checks.append(p["check"].replace("the period", window))
     # a volume far above usual at a site flagged again and again: the counts or the reference, before the signals
@@ -596,6 +600,8 @@ def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: 
                           validate=lambda answer: contradictions(answer, ev) + kept_points(answer, ev) + causal(answer),
                           prepare=lambda answer: assemble_parts(answer, labels))
     worded["answer"]["diagnosis"] = kept_sentences(lines(worded["answer"]["diagnosis"], labels), ev, labels)
+    worded["answer"]["suggested_checks"] = [c[0].upper() + c[1:] if isinstance(c, str) and c else c
+                                            for c in worded["answer"].get("suggested_checks") or []]
     return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
             "evidence": ev, "method_note": METHOD_NOTE, **worded}
 

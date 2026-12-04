@@ -310,3 +310,11 @@ sentence and the monitor check read as intended at 314, 3567, 2167, 121, 1012, 2
 | A detector's low count supports a data reading only when a volume is lower than usual (the caveat itself stays) | 4449: a volume 50% above usual read as a data issue from detector 10's under-count |
 | The generic checks of the other findings are added only for readings that are not Weak | 4119 Sunday, 2350 PM: a monitor check followed by two generic checks |
 
+Follow-up (final review of the 20 sites, run of 4 Dec 2026, 30 Red reports): 1741 now states that phase C did not
+run (three periods) and checks the counts of Hacketts Road [N] first; 4626 reads a held cycle (subsystem decision) with
+one check; 4449 reads a capacity limit on Albert Street [W]; the small-change and adaptation sites have one check.
+Fixes: a relation used as a point keeps a street name's capital ("Bulla Road"); every check starts with a capital; a
+phase that did not run comes before the green relations, and at most one check per kind of relation; a quarter-hour
+with a steady cycle counts as "the usual cycle" only when that cycle is inside its normal range (4626: a steady 74 s
+against a usual 140 s).
+

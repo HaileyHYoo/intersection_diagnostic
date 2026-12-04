@@ -288,10 +288,13 @@ def onset(view: dict | None, ev: dict) -> dict:
         return {"signal": None, "volume": {}}
     sig = None
     cv = view["cycle_cv_pct"]
+    lo, hi = (ev["signal"]["cycle_length_s"].get("normal_range") or (None, None))
+    cl_q = view.get("cycle_length_s") or [None, None]
+    usual_q = [lo is None or c is None or lo - 2 <= c <= hi + 2 for c in cl_q]   # a steady but shorter cycle is not usual
     if None not in cv:
-        if cv[0] <= 1 < 2 < cv[1]:
+        if cv[0] <= 1 < 2 < cv[1] and usual_q[0]:
             sig = 1
-        elif cv[1] <= 1 < 2 < cv[0]:
+        elif cv[1] <= 1 < 2 < cv[0] and usual_q[1]:
             sig = 0
     if sig is None:
         for a in ev["signal"]["phase_service"]["abnormal_approaches"]:
@@ -685,7 +688,8 @@ def readings(ev: dict) -> list[dict]:
 
     # relations between measures (patterns.py): each supports its reading; demand is weakened when it did not rise
     for p in ev.get("patterns") or []:
-        pro[p["reading"]].append(p["fact"][0].lower() + p["fact"][1:].rstrip("."))
+        f = p["fact"].rstrip(".")
+        pro[p["reading"]].append(f[0].lower() + f[1:] if f.startswith(("The ", "Phase ", "Phases ")) else f)
         if p["reading"] in ("capacity", "data", "plan") and p["key"] != "saturated_below_required":
             con["demand"].append(f"{p['approach'] or 'the cycle'} changed while its demand did not rise")
     if ev.get("demand_not_rising") and pro["demand"]:

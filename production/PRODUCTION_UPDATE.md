@@ -297,3 +297,16 @@ same generic three. Contract, categories and baseline are unchanged.
 | "Within usual:" and the small-change sentence are added by the code after the wording (the LLM cannot merge or change them); "Within usual" names only values inside their normal range | The LLM merged it with other findings (623) and called a cycle outside its range usual (1741) |
 | `audit-reports --only SITE ...` reports only chosen sites in every period and writes `by_site.html` | Review of chosen sites across periods without running every report |
 
+## 19. Update of 4 Dec 2026: from the review of 20 chosen sites in every period
+
+Run of 4 Dec 2026 (`--switches all --only` 20 sites, six periods, 30 Red reports). The relations, the small-change
+sentence and the monitor check read as intended at 314, 3567, 2167, 121, 1012, 2860, 4881, 4119 and 4882. Fixes:
+
+| Change | Seen at |
+|---|---|
+| A new relation `phase_not_run`: a phase usually 5% of the cycle or more took 1% or less ("the phase did not run (skipped or not called)"), with a check of its detectors and skip settings (`patterns.phase_usual_min`, `phase_now_max`) | 1741: phase C did not run in three periods; the LLM saw it, the code did not |
+| A volume 50% or more above usual at a site Red or Amber in 2 of the previous 3 weeks gets a first check of its detectors and lane assignment, or of a lasting demand change (`patterns.persistent_volume_pct`) | 1741 Hacketts Road [N], about twice its usual volume in 5 of 6 periods |
+| The "cycle below the required cycle, as when the cycle is at its maximum" point is not made when the cycle ran shorter than usual, nor when the "held below" relation already says it | 4626: 78 s against a usual 140 s was read as a cycle at its maximum |
+| A detector's low count supports a data reading only when a volume is lower than usual (the caveat itself stays) | 4449: a volume 50% above usual read as a data issue from detector 10's under-count |
+| The generic checks of the other findings are added only for readings that are not Weak | 4119 Sunday, 2350 PM: a monitor check followed by two generic checks |
+

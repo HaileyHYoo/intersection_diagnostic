@@ -295,7 +295,7 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
                 "detectors, a detector that stopped calling, a skip or plan setting); if its movement had traffic, "
                 "review the detectors and the phase settings.")
     order = ["data", "capacity", "plan", "other_phases", "demand"]
-    out.sort(key=lambda p: order.index(p["reading"]))
+    out.sort(key=lambda p: (order.index(p["reading"]), p["key"] != "phase_not_run"))
     return out
 
 
