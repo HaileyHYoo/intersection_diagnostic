@@ -340,3 +340,11 @@ The methodology owner wants the LLM to judge each Red site as an engineer would,
 - `rules.json` "d001.mode": "llm_led" (default) or "code". D002 now runs before D001 (its TomTom evidence is a fact).
   Contract unchanged.
 
+Follow-up (run of 4 Dec 2026 11:45, 20 sites, 30 Red reports): 28 LLM-led answers passed (2 fell back to the code
+reading); the readings are specific and integrative (1741 phase C not running in three periods, 3473 counts against
+TomTom, 4626 held cycle, 2958 mapping, 1012 and 2860 capacity). Fixes: the small-change sites keep the code's single
+monitor check whatever the LLM proposed (4119, 4882 had three); the LLM is told to keep "What the data show" to the
+deciding findings (65 words), to start the reasoning with the evidence (60 words), not to repeat a reading's name, and
+to give only the checks that would confirm or rule out the reading (40 words each); an other reading's
+"X is less likely:" opening is removed; `led_rejected` is in the audit details.
+

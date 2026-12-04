@@ -195,6 +195,7 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                        "code_diagnosis": d001.written(ev1)["diagnosis"] if ev1 else "",
                        "answer": {k: (one.get("answer") or {}).get(k) for k in ("diagnosis", "suggested_checks")},
                        "generated_by": one.get("generated_by"), "rejected": one.get("rejected"),
+                       "led_rejected": one.get("led_rejected"), "led_agrees": (one.get("led") or {}).get("agrees"),
                        # readings (17-18 Nov 2026): the ranked table, the inputs it had, the control context
                        "readings": [{"key": x["key"], "strength": x["strength"], "for": len(x["for"]),
                                      "against": len(x["against"]), "score": x.get("score")}

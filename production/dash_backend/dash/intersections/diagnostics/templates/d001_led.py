@@ -30,7 +30,7 @@ CITE_ONE = re.compile(r"E(\d+)")
 CAUSAL = re.compile(r"\b(caused|causes|because of|due to|proves?|proven)\b", re.I)
 STRENGTH = {"High": "Strong", "Medium": "Moderate", "Low": "Weak"}
 # the report's length (review of 4 Dec 2026: the current diagnosis is about 200 words, its checks about 100)
-LIMITS = {"what_the_data_show": (3, 75), "reasoning": (2, 70), "alternative": (1, 25), "check": (1, 45)}
+LIMITS = {"what_the_data_show": (3, 65), "reasoning": (2, 60), "alternative": (1, 25), "check": (1, 40)}
 
 SYSTEM = """You are a senior SCATS traffic-signal engineer. Deterministic screening flagged one intersection Red: its
 traffic and its signal operation both differ from the site's own history for this weekday and time. Diagnose it for
@@ -59,6 +59,12 @@ How to judge:
   saturation against its required and active cycle, the history at this time, and TomTom against its usual values.
 
 Write plainly, as in a short engineering report (UK spelling, no field names or codes):
+- What the data show: only the findings that decide the reading, with their key numbers (a few, with units such as
+  veh/30 min, s, m, km/h); the full tables are in the report.
+- Reasoning: start with the evidence, not with the name of the reading or "X is most consistent" (the report prints
+  the name). Each other reading: only why it is less likely, without its name.
+- Checks: only those that would confirm or rule out the reading (one to three), the first for the most likely
+  reading; each names the approach, phase or detector and the time, and what to review if confirmed.
 - Cite facts as [E3] at the end of each sentence. Copy numbers from the facts; do not compute new ones.
 - Never state a cause as certain: no "caused", "because of", "due to", "proves"; write "is consistent with",
   "points to". A value outside its range is unusual, not a fault; never write fault, faulty, failure or malfunction.
@@ -66,11 +72,11 @@ Write plainly, as in a short engineering report (UK spelling, no field names or 
 - Name approaches exactly as in the facts.
 
 Return JSON only:
-{"what_the_data_show": "the findings that matter, most important first: at most 3 sentences, 75 words",
+{"what_the_data_show": "the findings that matter, most important first: at most 3 sentences, 65 words",
  "most_likely": {"category": "<key>", "confidence": "High|Medium|Low",
-                 "reasoning": "why this reading, from the facts: at most 2 sentences, 70 words"},
+                 "reasoning": "why this reading, from the facts: at most 2 sentences, 60 words"},
  "alternatives": [{"category": "<key>", "why_less_likely": "one sentence of at most 25 words"}],
- "checks": [{"action": "what to check, where and when, and what to review if confirmed: one sentence of at most 45 words, starting with Verify, Check, Review, Confirm, Compare, Investigate or Monitor; never a timing value to set",
+ "checks": [{"action": "what to check, where and when, and what to review if confirmed: one sentence of at most 40 words, starting with Verify, Check, Review, Confirm, Compare, Investigate or Monitor; never a timing value to set",
              "facts": ["E3"]}]}
 At most 2 alternatives and 3 checks, the most useful check first."""
 
@@ -284,8 +290,12 @@ def report(answer: dict, small: bool = False) -> tuple[str, str, list[str]]:
     ml = answer["most_likely"]
     strength = "Weak" if small else STRENGTH.get(str(ml.get("confidence")).capitalize(), "Moderate")
     labels = d001_labels(strength)
-    others = [f"{name_of(a['category'])}: {plain(a.get('why_less_likely')).rstrip('.')}"
-              for a in (answer.get("alternatives") or [])[:2]]
+    def why(text):
+        # "Demand is less likely: ..." / "A local phase response is less likely because ..." after the name (4 Dec 2026)
+        t = re.sub(r"^[^:;]{0,70}?\bis less likely(?: as the main explanation)?(?: because| as)?[:,]?\s*", "",
+                   plain(text)).rstrip(".")
+        return t[0].upper() + t[1:] if t else t
+    others = [f"{name_of(a['category'])}: {why(a.get('why_less_likely'))}" for a in (answer.get("alternatives") or [])[:2]]
     diagnosis = "\n".join([
         f"{labels[0]} {plain(answer['what_the_data_show'])}",
         f"{labels[1]} {name_of(ml['category'])}: {plain(ml.get('reasoning'))}",

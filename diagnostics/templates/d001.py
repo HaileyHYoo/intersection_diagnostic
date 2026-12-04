@@ -598,6 +598,8 @@ def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: 
         x = d001_led.diagnose(llm, site, ev, tomtom_evidence, (road or {}).get("link_speed"))
         if not x["problems"]:
             strength, text, checks = d001_led.report(x["answer"], small=bool(ev.get("small_findings")))
+            if ev.get("small_findings"):            # 4119, 4882 (4 Dec 2026): three checks for small changes
+                checks = draft["suggested_checks"]
             labels = d001_labels(strength)
             answer = {"diagnosis": kept_sentences(text, ev, labels),
                       "supporting_evidence": draft["supporting_evidence"], "suggested_checks": checks}
