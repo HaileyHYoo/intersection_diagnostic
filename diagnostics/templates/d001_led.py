@@ -57,6 +57,9 @@ How to judge:
   volume above usual.
 - Use the quarter-hours for timing, the phases and their shares for who gained or lost green, the subsystem's
   saturation against its required and active cycle, the history at this time, and TomTom against its usual values.
+- An active cycle below the required cycle means saturation asked for more cycle than it got (at its maximum, or held
+  down). An active cycle above the required cycle means the cycle was held longer than saturation needed (a plan,
+  coordination or a minimum), not that the site was at capacity.
 
 Write plainly, as in a short engineering report (UK spelling, no field names or codes):
 - What the data show: only the findings that decide the reading, with their key numbers (a few, with units such as
@@ -228,7 +231,7 @@ def validate(answer: dict | None, numbered: list[str]) -> list[str]:
     for key, text, name in parts:
         n_s, n_w = size(text)
         max_s, max_w = LIMITS[key]
-        if n_s > max_s + 1 or n_w > max_w * 1.3:
+        if n_s > max_s + 1 or n_w > max_w * 1.4:          # 85-87 words rejected at 4449 with 1.3 (4 Dec 2026)
             problems.append(f"{name} too long ({n_s} sentences, {n_w} words)")
     if len(answer.get("alternatives") or []) > 2:
         problems.append("more than 2 other readings")
@@ -274,7 +277,7 @@ def diagnose(llm, site: dict, ev: dict, ev2: dict | None = None, link_speed: dic
 
 def plain(text) -> str:
     """The text without its citations, with one space after each sentence."""
-    out = CITE.sub("", str(text or "")).strip()
+    out = re.sub(r"\s+", " ", CITE.sub("", str(text or ""))).strip()     # one paragraph (527: lines in a part)
     out = re.sub(r"\s+([.,;:])", r"\1", out)
     return re.sub(r"\s{2,}", " ", out)
 

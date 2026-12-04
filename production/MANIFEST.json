@@ -43,7 +43,7 @@
     "templates/__init__.py": "878f67d235883ef44246e5b6a41d03985d6641496bbea59100618f81929a2670",
     "templates/catalog.json": "ae55405c8a8801b2205cc6033903e1bc3d6b8afcfc7e1ca5791fe4eaea52dafe",
     "templates/d001.py": "f4794bbf190e938a35ab250fca330d0a06929bc7cd6b0661e848cc51dcdac78a",
-    "templates/d001_led.py": "ebeab83cd2742df7383c0967ce769c826165ee05f112adb316f65702503e910f",
+    "templates/d001_led.py": "6ff160d81a878424b0db0425ce3757126ff05954e9231a5b8166fdad2450ca4b",
     "templates/d002.py": "b0c81bdf10469ed56187a066759a8399d253fdc731db995e212bb127dd5f5196",
     "templates/readings.py": "69c5c1b6579d6d2d7cf790ac6d855da751e7ee5d2c72cb2f3342c485fa257668",
     "timewin.py": "53d18a00218b96f004cf2bd6672761bd471e832423517069abfcfe04bf851ff8",

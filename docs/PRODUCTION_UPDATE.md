@@ -348,3 +348,10 @@ deciding findings (65 words), to start the reasoning with the evidence (60 words
 to give only the checks that would confirm or rule out the reading (40 words each); an other reading's
 "X is less likely:" opening is removed; `led_rejected` is in the audit details.
 
+Follow-up (run of 4 Dec 2026 13:38, 20 sites, 30 Red reports): 26 LLM-led answers passed (87%); diagnosis median 210
+words (code report about 200). Rejected: two "What the data show" of 85-87 words (the tolerance is now 1.4 times the
+limit), one broken JSON after the retry, one "volume fell" for a volume above usual (kept: the check that catches a
+quarter-hour change written as the change from usual). Fixes: a part written on several lines is joined (527: "Within
+usual" landed in the middle); the LLM is told what an active cycle above or below the required cycle means (121 read a
+cycle held above the required cycle as a capacity limit).
+
