@@ -355,3 +355,9 @@ quarter-hour change written as the change from usual). Fixes: a part written on 
 usual" landed in the middle); the LLM is told what an active cycle above or below the required cycle means (121 read a
 cycle held above the required cycle as a capacity limit).
 
+Follow-up (run of 4 Dec 2026 15:37, 20 sites, 30 Red reports): 28 LLM-led answers passed (93%), median 215 words.
+121 now reads the cycle held above the required cycle as a restriction outside the signal, 4626 rules out a capacity
+limit from the short cycle. Fixes: "Within usual" gives the normal range of the cycle and of a volume (4119: 75.8 s
+against 68.1 s read as a change); an other reading that starts "Since ..." after its "is less likely" is removed reads
+"Less likely, since ...".
+

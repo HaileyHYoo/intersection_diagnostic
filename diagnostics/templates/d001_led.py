@@ -297,6 +297,8 @@ def report(answer: dict, small: bool = False) -> tuple[str, str, list[str]]:
         # "Demand is less likely: ..." / "A local phase response is less likely because ..." after the name (4 Dec 2026)
         t = re.sub(r"^[^:;]{0,70}?\bis less likely(?: as the main explanation)?(?: because| as)?[:,]?\s*", "",
                    plain(text)).rstrip(".")
+        if re.match(r"(since|as|because|given)\b", t, re.I):     # "Since all three link speeds ..." (527, 4 Dec 2026)
+            t = "less likely, " + t[0].lower() + t[1:]
         return t[0].upper() + t[1:] if t else t
     others = [f"{name_of(a['category'])}: {why(a.get('why_less_likely'))}" for a in (answer.get("alternatives") or [])[:2]]
     diagnosis = "\n".join([

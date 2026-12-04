@@ -137,12 +137,12 @@ class UsualFactsTests(unittest.TestCase):
                           approach("Albert Street", "E", 117, 78, 68.2, 84.4, "ABNORMAL", "HIGH")],
                  cycle=measure(160.1, 159.8, 159.2, 160.5))
         ev = d001.evidence(s, {"local": "p"}, control=control("4449", 82, 77, 22, cl=159.7, rl=147.9, cl_u=160.2))
-        self.assertEqual(ev["usual_facts"], ["cycle length (160.1 s against 159.8 s)",
+        self.assertEqual(ev["usual_facts"], ["cycle length (160.1 s against 159.8 s, normal range 159.2-160.5 s)",
                                              "the degree of saturation (mean 82 against 77)"])
         labels = d001.d001_labels(ev["readings"][0]["strength"])
         first = d001.kept_sentences(d001.written(ev)["diagnosis"], ev, labels).split("\n")[0]
-        self.assertTrue(first.endswith("Within usual: cycle length (160.1 s against 159.8 s) and the degree of "
-                                       "saturation (mean 82 against 77)."))      # kept by the code, last
+        self.assertTrue(first.endswith("Within usual: cycle length (160.1 s against 159.8 s, normal range 159.2-160.5 "
+                                       "s) and the degree of saturation (mean 82 against 77)."))      # kept by the code, last
 
 
 class PhaseNotRunTests(unittest.TestCase):

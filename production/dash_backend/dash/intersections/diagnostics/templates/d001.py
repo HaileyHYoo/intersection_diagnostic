@@ -146,7 +146,9 @@ def usual_facts(site: dict, ev: dict) -> list[str]:
     cl = ev["signal"]["cycle_length_s"]
     if cl["status"] == NORMAL and cl.get("position") == "within its normal range" and cl.get("usual") is not None \
             and "The cycle was" not in said:
-        out.append(f"cycle length ({cl['current']:.1f} s against {cl['usual']:.1f} s)")
+        lo, hi = cl.get("normal_range") or (None, None)
+        rng = f", normal range {lo:.1f}-{hi:.1f} s" if lo is not None and hi is not None and hi > lo else ""
+        out.append(f"cycle length ({cl['current']:.1f} s against {cl['usual']:.1f} s{rng})")   # 4119: 75.8 against 68.1
     st = ((ev.get("control") or {}).get("status")) or {}
     n, u = st.get("now") or {}, st.get("usual") or {}
     lv = rd_mod.ds_levels(n, u) if n else {}
@@ -162,7 +164,8 @@ def usual_facts(site: dict, ev: dict) -> list[str]:
             inside = v and v.get("p_low") is not None and v["p_low"] <= v["now"] <= v["p_high"]
             if p == sets.get(k) and inside and v["status"] == NORMAL and m not in named and len(out) < 3 \
                     and not any(m in x for x in out):
-                out.append(f"the volume on {m} ({vols[m]['now']:.0f} against {vols[m]['usual']:.0f} veh/30 min)")
+                out.append(f"the volume on {m} ({vols[m]['now']:.0f} against {vols[m]['usual']:.0f} veh/30 min, normal "
+                           f"range {vols[m]['p_low']:.0f}-{vols[m]['p_high']:.0f})")
     return out[:3]
 
 
