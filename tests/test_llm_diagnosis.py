@@ -134,6 +134,12 @@ class OnlyTests(unittest.TestCase):
             self.assertIn(f"## SCATS {other} - Red in 0 of 1 periods", page)
             red = (batch / "am" / "red.md").read_text(encoding="utf-8")
             self.assertEqual(red.count("(SCATS "), 1)
+            # one file to send on its own (4 Dec 2026): written by the audit, no link to another file
+            one = (batch / "report_bundle.html").read_text(encoding="utf-8")
+            self.assertIn(f"SCATS {site['site']} - Red in 1 of 1 periods", one)
+            self.assertIn("class=site", one)
+            self.assertNotIn("href='am/red.html'", one)
+            self.assertNotRegex(one, r"<(script|link)[^>]+src=")
 
 
 if __name__ == "__main__":

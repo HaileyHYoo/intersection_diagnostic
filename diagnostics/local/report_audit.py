@@ -385,6 +385,8 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
     (batch / "summary.html").write_text(examples.to_html((batch / "summary.md").read_text(encoding="utf-8"),
                                                          "Report audit - summary"), encoding="utf-8")
     write_index(batch, [(label, _slug(label), counts[label]) for label, _ in periods])
+    from . import bundle                                 # one file to send on its own (4 Dec 2026)
+    bundle.save(batch)
     return batch
 
 
@@ -446,6 +448,7 @@ def write_index(batch: Path, periods: list) -> None:
             "<style>body{font-family:system-ui,sans-serif;margin:24px;max-width:1100px}table{border-collapse:collapse}"
             "td,th{border:1px solid #ccc;padding:6px 10px;text-align:left}th{background:#1F3864;color:#fff}</style>"
             f"<h1>Report audit {html.escape(batch.name)}</h1><p><a href='summary.html'>Summary</a> · "
+            "<a href='report_bundle.html'>Everything in one file (to send)</a> · "
             "<a href='index.csv'>index.csv</a> (one row per Red/Amber site)</p><table><tr><th>Period</th><th>Local time"
             "</th><th>Run</th><th>Red reports</th><th>Amber pages</th><th>LLM diagnosis</th><th>Normal</th><th>Grey</th><th>Detector health</th>"
             "</tr>" + "".join(rows) + "</table>")

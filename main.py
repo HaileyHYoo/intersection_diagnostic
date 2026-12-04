@@ -13,6 +13,7 @@
     python main.py contract-report --site 1037       the SiteReport the production page receives (JSON + page view)
     python main.py audit-reports --end "AM peak=2026-11-10T08:30" ...   every Red/Amber report of several periods
     python main.py rank --end "AM peak=2026-11-10T08:30" ...   screening only and the ranking of Red / Amber sites
+    python main.py bundle-report out/report_audit/<folder> [--amber]   the audit folder in one HTML file, to send
     python main.py examples [--run ID | --end ...]   example outputs per category (Markdown + HTML) for review
     python main.py queue-probe --site 719 --end 2026-11-02T15:30   which TomTom queue-archive request works
     python main.py audit --end 2026-10-30T15:30      Q1-Q3 input audit: problem types with example intersections (read only)
@@ -306,6 +307,14 @@ def cmd_audit_reports(args):
                              rescreen=args.rescreen, persistence=args.persistence, llm_diagnosis=args.llm_diagnosis,
                              only=args.only)
     print("Saved:", batch)
+    return 0
+
+
+def cmd_bundle_report(args):
+    """Everything of a report-audit folder in one self-contained HTML file."""
+    from diagnostics.local import bundle
+    path = bundle.save(args.folder, amber=args.amber, out=args.out)
+    print(f"Saved: {path} ({path.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 
@@ -647,6 +656,12 @@ def main(argv=None) -> int:
     p.add_argument("--sites", type=int, default=48)
     p.add_argument("--out-dir", default=str(ROOT / "out"))
     p.set_defaults(func=cmd_audit_reports)
+
+    p = sub.add_parser("bundle-report", help="one HTML file of a report-audit folder, to send on its own")
+    p.add_argument("folder", help="the audit folder, e.g. out/report_audit/20261204_1537")
+    p.add_argument("--amber", action="store_true", help="include the Amber evidence pages (much larger)")
+    p.add_argument("--out", help="the file to write (default: <folder>/report_bundle.html)")
+    p.set_defaults(func=cmd_bundle_report)
 
     p = sub.add_parser("rank", help="screening only (no LLM) and the ranking of Red / Amber sites, for review")
     p.add_argument("--end", nargs="+", required=True,

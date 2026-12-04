@@ -137,8 +137,20 @@ def save(text: str, run_id: str, out_dir) -> Path:
     return path
 
 
+STYLE = ("body{font:14px/1.45 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#1d2433}"
+         "h1{font-size:22px}h2{font-size:18px;margin-top:32px;border-bottom:1px solid #ccd}h3{font-size:16px}h4{font-size:15px}h5{font-size:14px;color:#556}"
+         "table{border-collapse:collapse;margin:6px 0 14px}th,td{border:1px solid #ccd;padding:3px 8px;text-align:left}"
+         "th{background:#f1f3f8}td b{color:#a3261a}summary{cursor:pointer;margin:6px 0}code{background:#f1f3f8;padding:0 3px}hr{border:0;border-top:2px solid #ccd;margin:28px 0}")
+
+
 def to_html(text: str, title: str = "Intersections Diagnostics V1 - example outputs") -> str:
     """The Markdown above as a plain, printable HTML page (headings, paragraphs, lists, tables, bold, rules)."""
+    return (f"<!doctype html><html lang=en><meta charset=utf-8><title>{title}</title><style>{STYLE}</style><body>"
+            + md_body(text) + "</body></html>")
+
+
+def md_body(text: str) -> str:
+    """The HTML body of the Markdown (no page around it), as used by to_html and the one-file bundle."""
     import html
     import re
 
@@ -192,14 +204,8 @@ def to_html(text: str, title: str = "Intersections Diagnostics V1 - example outp
     flush()
     body = "\n".join(out)
     # detail tables folded away (movements): the title and its table inside <details>
-    body = re.sub(r"<p><b>(TomTom movements[^<]*)</b></p>\n(<table>.*?</table>)",
+    return re.sub(r"<p><b>(TomTom movements[^<]*)</b></p>\n(<table>.*?</table>)",
                   r"<details><summary><b>\1</b> (click to show)</summary>\2</details>", body, flags=re.S)
-    style = ("body{font:14px/1.45 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#1d2433}"
-             "h1{font-size:22px}h2{font-size:18px;margin-top:32px;border-bottom:1px solid #ccd}h3{font-size:16px}h4{font-size:15px}h5{font-size:14px;color:#556}"
-             "table{border-collapse:collapse;margin:6px 0 14px}th,td{border:1px solid #ccd;padding:3px 8px;text-align:left}"
-             "th{background:#f1f3f8}td b{color:#a3261a}summary{cursor:pointer;margin:6px 0}code{background:#f1f3f8;padding:0 3px}hr{border:0;border-top:2px solid #ccd;margin:28px 0}")
-    return (f"<!doctype html><html lang=en><meta charset=utf-8><title>{title}</title><style>{style}</style><body>"
-            + body + "</body></html>")
 
 
 def save_html(text: str, run_id: str, out_dir) -> Path:
