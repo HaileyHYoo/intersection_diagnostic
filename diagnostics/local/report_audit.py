@@ -219,7 +219,8 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                                         for x in comp.get("per_approach", [])],
                        "approaches": [{k: a.get(k) for k in ("approach", "link", "mapped", "adequate", "quarters_observed",
                                                              "control_delay_s", "approach_delay_s", "multi_stop_rate",
-                                                             "queue_mean_m", "queue_max_m", "queue_minutes", "queue_adequate")}
+                                                             "queue_mean_m", "queue_max_m", "queue_minutes", "queue_adequate",
+                                                             "vehicles", "usual", "usual_vehicles")}
                                       for a in ev2.get("approaches", [])],
                        "answer": (two.get("answer") or {}).get("road_user_impact"),
                        "code_answer": _d002_code(ev2),

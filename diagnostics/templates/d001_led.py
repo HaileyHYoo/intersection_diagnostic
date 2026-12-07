@@ -180,6 +180,9 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
                      f"stops per vehicle {_n(a.get('stops_per_vehicle'), 2)} (usual {_n(u.get('stops_per_vehicle'), 2)})"]
             if a.get("queue_adequate"):
                 parts.append(f"mean queue {_n(a.get('queue_mean_m'))} m (usual {_n(u.get('queue_mean_m'))} m)")
+            if a.get("multi_stop_rate") is not None:
+                parts.append(f"share stopping more than once {_n(100 * a['multi_stop_rate'], 0)}%"
+                             + (f" (usual {_n(100 * u['multi_stop_rate'], 0)}%)" if u.get("multi_stop_rate") is not None else ""))
             add(f"TomTom, {a['approach']} ({a.get('vehicles', 0)} probe vehicles): " + ", ".join(parts) + ".")
         verdict = (ev2.get("comparison") or {}).get("agreement")
         if verdict:

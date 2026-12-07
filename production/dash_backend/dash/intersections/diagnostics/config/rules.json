@@ -187,7 +187,10 @@
     "road_speed_tolerance": 0.1,
     "phase_usual_min": 5,
     "phase_now_max": 1,
-    "persistent_volume_pct": 50
+    "persistent_volume_pct": 50,
+    "multi_stop_rate": 0.2,
+    "multi_stop_rise": 0.1,
+    "multi_stop_min_vehicles": 10
   },
   "d001": {
     "note": "mode llm_led: the LLM diagnoses the Red site from numbered facts and the code verifies it (citations, numbers, wording, length); on rejection the code reading is used. mode code: the code reading, worded by the LLM (4 Dec 2026).",

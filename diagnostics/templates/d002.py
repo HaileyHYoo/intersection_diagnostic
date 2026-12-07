@@ -156,7 +156,7 @@ def aggregate(rows: list[dict], period: Period, rules: dict, label: str = "end")
     return out
 
 
-USUAL = ("approach_delay_s", "control_delay_s", "stops_per_vehicle", "queue_mean_m")
+USUAL = ("approach_delay_s", "control_delay_s", "stops_per_vehicle", "queue_mean_m", "multi_stop_rate")
 
 
 def reference(source, site: str, period: Period, rules: dict, label: str = "end") -> dict:
@@ -175,7 +175,7 @@ def reference(source, site: str, period: Period, rules: dict, label: str = "end"
     for p in weeks:
         try:
             for ap, v in aggregate(source.tomtom_turn_kpi(site, p.start, p.end), p, rules, label).items():
-                for m in ("approach_delay_s", "control_delay_s", "stops_per_vehicle"):
+                for m in ("approach_delay_s", "control_delay_s", "stops_per_vehicle", "multi_stop_rate"):
                     if v[m] is not None:
                         per[ap][m].append(v[m])
                 if v["vehicles"]:
@@ -195,7 +195,7 @@ def reference(source, site: str, period: Period, rules: dict, label: str = "end"
                     per[ap]["queue_mean_m"].append(v["mean_m"])
     usual = lambda vals, d=1: round(median(vals), d) if len(vals) >= need else None
     return {"weeks_read": len(weeks), "min_weeks": need, "errors": errors,
-            "approaches": {ap: {**{m: usual(v[m], 2 if m == "stops_per_vehicle" else 1) for m in USUAL},
+            "approaches": {ap: {**{m: usual(v[m], {"stops_per_vehicle": 2, "multi_stop_rate": 3}.get(m, 1)) for m in USUAL},
                                 "weeks": {m: len(v[m]) for m in USUAL},
                                 "vehicles_median": round(median(v["vehicles"])) if v["vehicles"] else None}
                            for ap, v in per.items()},

@@ -197,3 +197,36 @@ class SmallChangeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GreenFailureTests(unittest.TestCase):
+    """Vehicles not cleared in one green: TomTom's share stopping more than once (7 Dec 2026; 4881 City Road [NE],
+    AM peak of 24 Nov 2026: 77% of probe vehicles stopped more than once, delay 94.7 s at a 120 s cycle)."""
+
+    def ev(self, ms, usual, vehicles=40, volume=(646, 640, 600, 700, "NORMAL", None)):
+        s = site("4881", [approach("City Road", "NE", *volume)], cycle=measure(119.6, 120.0, 118.0, 122.0))
+        tt = {"approaches": [{"approach": "City Road [NE]", "on_site": True, "link": "x", "adequate": True,
+                              "multi_stop_rate": ms, "vehicles": vehicles, "control_delay_s": 94.7,
+                              "queue_adequate": False, "usual": {"multi_stop_rate": usual, "control_delay_s": 40.0}}]}
+        return d001.evidence(s, {"local": "p"}, road={"tomtom": tt, "link_speed": None})
+
+    def test_fires_on_capacity_when_volume_did_not_rise(self):
+        ev = self.ev(0.769, 0.2)
+        p = [x for x in ev["patterns"] if x["key"] == "green_failure"][0]
+        self.assertEqual(p["reading"], "capacity")
+        self.assertEqual(p["fact"], "On City Road [NE], 77% of 40 TomTom probe vehicles stopped more than once (usual "
+                                    "20%), with a mean control delay of 94.7 s against a cycle of 119.6 s; it carried "
+                                    "no more vehicles than usual (646 against 640 veh/30 min): vehicles were not "
+                                    "cleared in one green.")
+        self.assertEqual(ev["readings"][0]["key"], "capacity")
+
+    def test_reads_demand_when_volume_rose(self):
+        ev = self.ev(0.5, None, volume=(900, 640, 600, 700, "ABNORMAL", "HIGH"))
+        p = [x for x in ev["patterns"] if x["key"] == "green_failure"][0]
+        self.assertEqual(p["reading"], "demand")
+        self.assertIn("(usual not known)", p["fact"])
+
+    def test_not_on_few_vehicles_or_a_usual_state(self):
+        self.assertNotIn("green_failure", keys(self.ev(0.667, None, vehicles=3)))
+        self.assertNotIn("green_failure", keys(self.ev(0.35, 0.3)))
+        self.assertNotIn("green_failure", keys(self.ev(0.1, None)))

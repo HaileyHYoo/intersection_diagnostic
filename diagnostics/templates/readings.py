@@ -458,7 +458,7 @@ RELATION = re.compile("|".join([
     r"reached the approach's capacity", r"held below what the saturation called for", r"moved against demand",
     r"not of less traffic", r"a closure upstream or a detector", r"points to the counts", r"the phase did not run",
     r"set by an operator", r"held rather than adapted", r"coordination differed from its usual state",
-    r"moved the cycle within the period"]))
+    r"moved the cycle within the period", r"not cleared in one green"]))
 
 
 COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched")

@@ -418,3 +418,19 @@ the lag of the record time behind the file name, the relation between marriage, 
 short sequences around changes of the fields whose meaning is still open (FallbackTime, MarriageCounter, the remaining
 times). `python main.py coordination-check --site 4449 --end 2026-11-26T08:30` prints a site's statement and the
 differences found. Audit runs list the coordination per Red report in the details and a count in summary.md.
+
+## 22. Update of 7 Dec 2026: green failure (vehicles not cleared in one green)
+
+A new relation `green_failure` (`patterns.py`): on an approach, TomTom's share of probe vehicles that stopped more than
+once (`multi_stop_rate`, already read by D002) was at least `multi_stop_rate` (0.2), at least `multi_stop_rise` (0.1)
+above its usual value when that is known, from at least `multi_stop_min_vehicles` (10) probe vehicles. The fact gives
+the mean control delay against the cycle. It supports "a capacity limit" when the approach's volume did not rise, and
+"a response to demand" when it did; its check asks whether the phases ran to their maximum, how saturated the
+strategic approach was and whether the queue reached back from downstream.
+
+Why this measure (Red reports of 3 Dec 2026, 257 TomTom approaches at 111 sites): a mean control delay longer than the
+cycle fired once (too strict: a mean); a delay longer than the red time from the green share fired 27 times, mostly
+wrongly (the green share counts every phase serving the approach, so the red time came out at 11-23 s); a multi-stop
+share of 0.2 or more was found on 58 of 309 approaches and goes with longer delays (median delay/cycle 0.36 against
+0.17). The usual multi-stop share is now read with the other TomTom usual values (`d002.USUAL`), and the LLM facts
+give it per approach. Phases 2-3 (lane DS and phase times of the strategic approaches) can confirm it.

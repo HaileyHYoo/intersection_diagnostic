@@ -40,12 +40,14 @@ DEFAULTS = {
     "road_speed_tolerance": 0.1,
     "phase_usual_min": 5, "phase_now_max": 1,        # a phase usually 5% of the cycle or more, now 1% or less
     "persistent_volume_pct": 50,                     # a volume this far above usual at a recurring site
+    # green failure (7 Dec 2026): TomTom's share of probe vehicles that stopped more than once on the approach
+    "multi_stop_rate": 0.2, "multi_stop_rise": 0.1, "multi_stop_min_vehicles": 10,
 }
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
            "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data",
            "phase_not_run": "other_phases", "operator_applied": "plan", "control_held": "plan",
-           "coordination_not_usual": "plan", "coordination_switched": "plan"}
+           "coordination_not_usual": "plan", "coordination_switched": "plan", "green_failure": "capacity"}
 COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched")
 
 
@@ -84,6 +86,9 @@ def road(tomtom: dict | None, link_speed: dict | None) -> dict[str, dict]:
             r.update(queue=a["queue_mean_m"], queue_usual=u["queue_mean_m"])
         if a.get("control_delay_s") is not None and u.get("control_delay_s") is not None:
             r.update(delay=a["control_delay_s"], delay_usual=u["control_delay_s"], vehicles=a.get("vehicles"))
+        if a.get("adequate") and a.get("multi_stop_rate") is not None:
+            r.update(multi_stop=a["multi_stop_rate"], multi_stop_usual=u.get("multi_stop_rate"),
+                     probe_vehicles=a.get("vehicles") or 0, control_delay=a.get("control_delay_s"))
     for a in (link_speed or {}).get("approaches") or []:
         if a.get("speed_kmh") is not None and a.get("reference_kmh") is not None:
             out.setdefault(a["approach"], {}).update(speed=a["speed_kmh"], speed_usual=a["reference_kmh"])
@@ -215,6 +220,35 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             f"{_f(n['rl_mean'], 1)} s): the site ran out of capacity.",
             f"Check whether the cycle was at the subsystem's maximum during {window} and which approaches' phases ran to "
             "their maximum; if the saturation recurs, review the maximum cycle and the splits of the subsystem.")
+
+    # ---- capacity or demand: vehicles not cleared in one green (green failure, 7 Dec 2026). The mean delay against the
+    # cycle was too strict (1 of 257 Red approaches on 3 Dec) and the red time from the green share too loose (the
+    # share counts every phase serving the approach); TomTom's multi-stop share measures it directly.
+    cyc = site["q3"]["components"]["cycle_length"].get("current")
+    for label, r in rd.items():
+        ms, mu = r.get("multi_stop"), r.get("multi_stop_usual")
+        if ms is None or ms < c["multi_stop_rate"] or r["probe_vehicles"] < c["multi_stop_min_vehicles"] \
+                or (mu is not None and ms < mu + c["multi_stop_rise"]):
+            continue
+        v = vols.get(label)
+        more = bool(v) and v["now"] > v["usual"] * (1 + c["volume_not_higher_pct"] / 100)
+        usual = f"usual {_f(100 * mu)}%" if mu is not None else "usual not known"
+        delay = ""
+        if r.get("control_delay") is not None and cyc:
+            delay = (f", with a mean control delay of {_f(r['control_delay'], 1)} s "
+                     + ("longer than" if r["control_delay"] > cyc else "against")
+                     + f" a cycle of {_f(cyc, 1)} s")
+        vol = (f"; it carried more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min)" if more else
+               f"; it carried no more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min)" if v else "")
+        add("green_failure", label,
+            f"On {label}, {_f(100 * ms)}% of {r['probe_vehicles']} TomTom probe vehicles stopped more than once "
+            f"({usual}){delay}{vol}: vehicles were not cleared in one green.",
+            f"Confirm in SCATS History for {window} whether the phases serving {label} ran to their maximum and how "
+            "saturated its strategic approach was, and whether its queue reached back from the downstream junction "
+            f"(TomTom queue, cameras); if it recurs, review the split and maximum times for {label}"
+            + (" and the source of the extra demand." if more else " or the coordination with the downstream site."))
+        if more:
+            out[-1]["reading"] = "demand"
 
     # ---- control: the cycle against the saturation
     cl = site["q3"]["components"]["cycle_length"]
