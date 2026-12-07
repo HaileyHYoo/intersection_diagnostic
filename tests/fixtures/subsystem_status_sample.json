@@ -1,0 +1,217 @@
+[
+ {
+  "HeaderSize": 29,
+  "Timestamp": "2026-11-25T23:59:49",
+  "RegionNo": 3,
+  "SubsystemNo": 39,
+  "CriticalSite": 6827,
+  "DegreeOfSaturation": 0,
+  "FallbackTime": 0,
+  "CycleLengthData": {
+   "NominalCycleLength": 42,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "ActiveCycleLength": 42,
+  "RequiredCycleLength": 42,
+  "SubsystemPlanData": {
+   "ActiveSubsystemPlanNo": 4,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedSubsystemPlan": 0,
+  "LinkPlanData": {
+   "ActiveLinkPlan": 1,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedLinkPlan": 2,
+  "OffsetData": {
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "OffsetType": 0
+  },
+  "LinkPlanOffset": "-20",
+  "LinkPlanPhase": {
+   "Phase": "A",
+   "OffsetTypeFlag": 1
+  },
+  "LinkPlanSite": 6819,
+  "MarriageStatus": {
+   "MarriageDivorceStatus": 1,
+   "MarriageDivorceVote": 1,
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "MarriageCounter": 2
+  },
+  "UserAppliedCycleLength": 0,
+  "CycleLengthDuration": 0,
+  "CycleLengthTimeRemaining": 0,
+  "UserAppliedSubsystemPlan": 0,
+  "SubsystemPlanDuration": 0,
+  "SubsystemPlanRemaining": 0,
+  "UserAppliedLinkPlan": 0,
+  "LinkPlanDuration": 0,
+  "LinkPlanRemaining": 0,
+  "UserAppliedLinkPlanOffset": 0,
+  "LinkPlanOffsetDuration": 0,
+  "LinkPlanOffsetRemaining": 0,
+  "UserAppliedMarriageDivorce": 0,
+  "MarriageDivorceDuration": 0,
+  "MarriageDivorceTimeRemaining": 0,
+  "UserAppliedFixedTimePlan": 0,
+  "FixedTimePlanDuration": 0,
+  "FixedTimePlanRemaining": 0,
+  "NoOfMinorSites": 0,
+  "RawData": "00 20 37 02 1d 02 6b 06 db c5 03 27 1a ab 00 00 00 00 2a 00 2a 00 2a 04 00 01 02 00 ff ec 81 1a a3 45 "
+ },
+ {
+  "HeaderSize": 29,
+  "Timestamp": "2026-11-26T00:00:00",
+  "RegionNo": 22,
+  "SubsystemNo": 98,
+  "CriticalSite": 0,
+  "DegreeOfSaturation": 0,
+  "FallbackTime": 0,
+  "CycleLengthData": {
+   "NominalCycleLength": 60,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "ActiveCycleLength": 60,
+  "RequiredCycleLength": 44,
+  "SubsystemPlanData": {
+   "ActiveSubsystemPlanNo": 1,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedSubsystemPlan": 1,
+  "LinkPlanData": {
+   "ActiveLinkPlan": 1,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedLinkPlan": 0,
+  "OffsetData": {
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "OffsetType": 0
+  },
+  "LinkPlanOffset": "0",
+  "LinkPlanPhase": {
+   "Phase": "",
+   "OffsetTypeFlag": 0
+  },
+  "LinkPlanSite": 0,
+  "MarriageStatus": {
+   "MarriageDivorceStatus": 0,
+   "MarriageDivorceVote": 0,
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "MarriageCounter": 0
+  },
+  "LockTrimFlags": {
+   "CycleLengthFlag": 0,
+   "SubsystemPlanFlag": 0,
+   "LinkPlanFlag": 0,
+   "LinkPlanOffsetFlag": 0,
+   "MarriageDivorceFlag": 0,
+   "FixedTimePlanFlag": 0
+  },
+  "UserAppliedCycleLength": 0,
+  "CycleLengthDuration": 0,
+  "CycleLengthTimeRemaining": 0,
+  "UserAppliedSubsystemPlan": 0,
+  "SubsystemPlanDuration": 0,
+  "SubsystemPlanRemaining": 0,
+  "UserAppliedLinkPlan": 0,
+  "LinkPlanDuration": 0,
+  "LinkPlanRemaining": 0,
+  "UserAppliedLinkPlanOffset": 0,
+  "LinkPlanOffsetDuration": 0,
+  "LinkPlanOffsetRemaining": 0,
+  "UserAppliedMarriageDivorce": 0,
+  "MarriageDivorceDuration": 0,
+  "MarriageDivorceTimeRemaining": 0,
+  "UserAppliedFixedTimePlan": 0,
+  "FixedTimePlanDuration": 0,
+  "FixedTimePlanRemaining": 0,
+  "NoOfMinorSites": 0,
+  "RawData": "00 22 37 02 1d 03 6b 06 db d0 16 62 00 00 00 00 00 00 3c 00 3c 00 2c 01 01 01 00 00 00 00 00 00 00 00 01 00 "
+ },
+ {
+  "HeaderSize": 29,
+  "Timestamp": "2026-11-25T23:59:49",
+  "RegionNo": 33,
+  "SubsystemNo": 10,
+  "CriticalSite": 6254,
+  "DegreeOfSaturation": 14,
+  "FallbackTime": 0,
+  "CycleLengthData": {
+   "NominalCycleLength": 60,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "ActiveCycleLength": 60,
+  "RequiredCycleLength": 60,
+  "SubsystemPlanData": {
+   "ActiveSubsystemPlanNo": 1,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedSubsystemPlan": 0,
+  "LinkPlanData": {
+   "ActiveLinkPlan": 1,
+   "FixedTimeFlag": 0,
+   "TrimFlag": 0,
+   "LockFlag": 0
+  },
+  "VotedLinkPlan": 2,
+  "OffsetData": {
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "OffsetType": 0
+  },
+  "LinkPlanOffset": "0",
+  "LinkPlanPhase": {
+   "Phase": "",
+   "OffsetTypeFlag": 0
+  },
+  "LinkPlanSite": 0,
+  "MarriageStatus": {
+   "MarriageDivorceStatus": 0,
+   "MarriageDivorceVote": 0,
+   "LockFlag": 0,
+   "TrimFlag": 0,
+   "MarriageCounter": 0
+  },
+  "UserAppliedCycleLength": 0,
+  "CycleLengthDuration": 0,
+  "CycleLengthTimeRemaining": 0,
+  "UserAppliedSubsystemPlan": 0,
+  "SubsystemPlanDuration": 0,
+  "SubsystemPlanRemaining": 0,
+  "UserAppliedLinkPlan": 0,
+  "LinkPlanDuration": 0,
+  "LinkPlanRemaining": 0,
+  "UserAppliedLinkPlanOffset": 0,
+  "LinkPlanOffsetDuration": 0,
+  "LinkPlanOffsetRemaining": 0,
+  "UserAppliedMarriageDivorce": 0,
+  "MarriageDivorceDuration": 0,
+  "MarriageDivorceTimeRemaining": 0,
+  "UserAppliedFixedTimePlan": 0,
+  "FixedTimePlanDuration": 0,
+  "FixedTimePlanRemaining": 0,
+  "NoOfMinorSites": 0,
+  "RawData": "00 20 37 02 1d 02 6b 06 db c5 21 0a 18 6e 0e 00 00 00 3c 00 3c 00 3c 01 00 01 02 00 00 00 00 00 00 00 "
+ }
+]

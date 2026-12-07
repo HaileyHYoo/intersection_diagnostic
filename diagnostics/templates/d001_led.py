@@ -57,6 +57,10 @@ How to judge:
   volume above usual.
 - Use the quarter-hours for timing, the phases and their shares for who gained or lost green, the subsystem's
   saturation against its required and active cycle, the history at this time, and TomTom against its usual values.
+- A "Coordination:" fact is the subsystem's control state from SCATS: married to a neighbouring subsystem (a common
+  cycle), the link plan, the applied offset in seconds from a site of the neighbouring subsystem, and any locked,
+  fixed-time or operator-applied value, with the usual state when known. An operator-applied value, a locked setting
+  or a coordination unlike the usual one points to plan; coordination as usual makes a coordination change unlikely.
 - An active cycle below the required cycle means saturation asked for more cycle than it got (at its maximum, or held
   down). An active cycle above the required cycle means the cycle was held longer than saturation needed (a plan,
   coordination or a minimum), not that the site was at capacity.
@@ -146,6 +150,10 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
         add(rd.control_sentence(ctx))
     if rd.status_sentence(ctx, q):
         add(rd.status_sentence(ctx, q))
+    from .. import coordination
+    co = (ctx or {}).get("coordination")
+    if co and co.get("available"):
+        add(coordination.sentence(co))
     from ..persistence import sentence as history
     if history(ev.get("persistence")):
         add(history(ev.get("persistence")))

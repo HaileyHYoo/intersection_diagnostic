@@ -167,6 +167,10 @@ def assemble(site: dict, period: dict, d001: dict, d002: dict | None, link_speed
     if reference:                                   # the reference dates and rule, under the tables' "Weeks" column
         notes = [reference] + notes
     shown_tables, hidden = compact_tables(evidence_tables(site))
+    from .coordination import sentence as coordination_sentence     # subsystem_status files (7 Dec 2026)
+    co = coordination_sentence(((d001.get("evidence") or {}).get("control") or {}).get("coordination"))
+    if co:
+        notes = notes + [co]
     sections = [
         {"title": "1. Diagnosis", "text": a1["diagnosis"], "producer": "D001",
          **({"bullets": ["Note: " + d001["method_note"]]} if d001.get("method_note") else {})},

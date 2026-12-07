@@ -355,3 +355,66 @@ quarter-hour change written as the change from usual). Fixes: a part written on 
 usual" landed in the middle); the LLM is told what an active cycle above or below the required cycle means (121 read a
 cycle held above the required cycle as a capacity limit).
 
+Follow-up (run of 4 Dec 2026 15:37, 20 sites, 30 Red reports): 28 LLM-led answers passed (93%), median 215 words.
+121 now reads the cycle held above the required cycle as a restriction outside the signal, 4626 rules out a capacity
+limit from the short cycle. Fixes: "Within usual" gives the normal range of the cycle and of a volume (4119: 75.8 s
+against 68.1 s read as a change); an other reading that starts "Since ..." after its "is less likely" is removed reads
+"Less likely, since ...".
+
+
+## 21. Update of 7 Dec 2026: the subsystem's control state from the subsystem_status files (phase 1)
+
+SCATS exports two kinds of file once a minute: subsystem_status (the control state of every subsystem) and
+strategic_monitor (strategic approaches, lane DS, controlling approach, splits). Phase 1 adds the control state of the
+site's subsystem to the Red diagnosis. strategic_monitor is read by phases 2-3, once the strategic approach to approach
+mapping is available; its folder can already be set.
+
+Where the files are (set by the production team; the environment wins over `rules.json` "scats_files"):
+
+| Setting | Meaning |
+|---|---|
+| `SCATS_SUBSYSTEM_STATUS_DIR` | folder holding the day folders `subsystem_status_YYYY-MM-DD` |
+| `SCATS_STRATEGIC_MONITOR_DIR` | folder holding the day folders `strategic-monitor_YYYY-MM-DD` |
+| `SCATS_INDEX_DIR` | where the condensed index is written (default: `scats_index` next to `DIAGNOSTICS_DB`) |
+| `scats_files.day_folder`, `file_name` | day folder pattern (`{date}`; "" for files directly in the folder) and file name (strptime, local time: `%Y-%m-%d_%H-%M-%S.json`) |
+| `scats_files.build_index_on_read` | index the minutes a report needs when they are not indexed yet (default true) |
+
+Nothing is required. Without a configured folder the report is exactly as before and says nothing about these data;
+with a folder but no files for the period (or a site outside any subsystem) the supporting evidence says
+"Coordination (subsystem_status files): not available for this period (reason)".
+
+Index (`scats_files.py`): a day is about 1,440 files of 10 MB (about 3,900 subsystems, each reporting every 0.7 min).
+The files are condensed into one SQLite file per day: for each subsystem, one row per run of records with the same
+control state. Reading a day's files takes about 4-5 minutes; a report period alone (with the 16 minutes before it,
+since a state holds until the next report, at most 15 minutes) about 10 seconds the first time and nothing after.
+Recommended in production: build each day overnight,
+
+    python -m dash.intersections.diagnostics.scats_files --date 2026-11-26 [--to 2026-11-30]
+
+(locally `python main.py scats-index --date ...`), and keep `build_index_on_read` for days not yet indexed.
+
+The period's control state (`coordination.py`): shares of the 30 minutes married, with an applied offset (married,
+`LinkPlanSite` set, `LinkPlanOffset` non-zero; seconds), the link plan, subsystem plan and nominal cycle in force, any
+locked or fixed-time flag, any operator-applied value (`UserApplied*`, with its duration), and the changes inside the
+period (marriage, link plan, subsystem plan, nominal cycle). The usual state is the same summary in the reference weeks
+whose files exist (at least `history.report_min_observations`); without them only the period itself is used.
+
+In the report and the diagnosis:
+- Supporting evidence: one "Coordination (subsystem_status files): ..." statement (contract: an `EvidenceItem`, source
+  "Control", metric "coordination").
+- LLM facts: the same statement; the LLM is told what marriage, link plan, offset, locks and operator values mean.
+- New relations (`patterns.py`, all supporting the reading "a subsystem decision"), each with its own check:
+  `operator_applied` (a value set by an operator), `control_held` (a lock or fixed time for at least half the period
+  that is not its usual state), `coordination_not_usual` (married share changed by 50 points, or another link plan,
+  applied offset or nominal cycle than in the usual weeks), `coordination_switched` (a marriage or plan change inside
+  the period when the cycle length or Cycle Stability is outside its range).
+- "Within usual": "the subsystem's marriage, link plan, offset and nominal cycle were as usual" when they were.
+- `rules.json` "coordination": `enabled`, `min_coverage` 0.5, `married_change` 0.5, `offset_change_s` 5,
+  `locked_share` 0.5. The screening and its categories do not use these data; the contract is unchanged.
+
+Meaning of the values: `python main.py scats-profile --kind subsystem_status --date 2026-11-26 [--every 5]` (and
+`--kind strategic_monitor`) writes a small summary of every field's values, how often each changes between reports,
+the lag of the record time behind the file name, the relation between marriage, LinkPlanSite and LinkPlanOffset, and
+short sequences around changes of the fields whose meaning is still open (FallbackTime, MarriageCounter, the remaining
+times). `python main.py coordination-check --site 4449 --end 2026-11-26T08:30` prints a site's statement and the
+differences found. Audit runs list the coordination per Red report in the details and a count in summary.md.

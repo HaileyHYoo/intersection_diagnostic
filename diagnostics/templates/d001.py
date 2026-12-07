@@ -166,7 +166,10 @@ def usual_facts(site: dict, ev: dict) -> list[str]:
                     and not any(m in x for x in out):
                 out.append(f"the volume on {m} ({vols[m]['now']:.0f} against {vols[m]['usual']:.0f} veh/30 min, normal "
                            f"range {vols[m]['p_low']:.0f}-{vols[m]['p_high']:.0f})")
-    return out[:3]
+    from .. import coordination
+    # the subsystem's coordination as usual (subsystem_status files, 7 Dec 2026): beyond the three, since it is the
+    # one fact that speaks against a coordination or plan change
+    return out[:3] + coordination.differences((ev.get("control") or {}).get("coordination"))["as_usual"]
 
 
 def phase_groups(service: list[dict], view: dict | None = None) -> list[list[str]]:
@@ -363,6 +366,11 @@ def findings(ev: dict) -> tuple[str, str, str, str]:
                      "points to the mapping rather than to operation.")
     if rd_mod.control_sentence(ev.get("control"), brief=True):
         shown.append(rd_mod.control_sentence(ev.get("control"), brief=True))
+    from .. import coordination
+    from ..patterns import COORDINATION
+    if coordination.brief((ev.get("control") or {}).get("coordination")) \
+            and not any(p["key"] in COORDINATION for p in ev.get("patterns") or []):
+        shown.append(coordination.brief((ev.get("control") or {}).get("coordination")))
     from ..persistence import sentence as history_sentence
     if history_sentence(ev.get("persistence")):
         shown.append(history_sentence(ev.get("persistence")))

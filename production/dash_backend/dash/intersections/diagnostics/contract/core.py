@@ -202,6 +202,8 @@ def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit
     control = control or subsystems.context(site["site"], lambda no: None)
     if control:
         control["status"] = subsystems.status_context(source, settings, site["site"], period)
+        from .. import coordination
+        control["coordination"] = coordination.safe_context(settings, subsystems.membership(site["site"]), period)
     r1 = d001.run(site, period.to_dict(), llm, safe_detail(source, settings, site, period), settings.schema, control,
                   recurrence)
     r2 = d002.run(source, site, period, settings.rules, llm)

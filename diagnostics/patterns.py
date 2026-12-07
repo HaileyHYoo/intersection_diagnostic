@@ -44,7 +44,9 @@ DEFAULTS = {
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
            "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data",
-           "phase_not_run": "other_phases"}
+           "phase_not_run": "other_phases", "operator_applied": "plan", "control_held": "plan",
+           "coordination_not_usual": "plan", "coordination_switched": "plan"}
+COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched")
 
 
 def settings(rules: dict | None) -> dict:
@@ -294,8 +296,46 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
                 f"In SCATS History for the period, check whether {name} was skipped or never called (no demand on its "
                 "detectors, a detector that stopped calling, a skip or plan setting); if its movement had traffic, "
                 "review the detectors and the phase settings.")
+    # ---- control: the subsystem's control state from the subsystem_status files (coordination.py, 7 Dec 2026)
+    from . import coordination as co_mod
+    co = ctx.get("coordination")
+    diff = co_mod.differences(co, rules)
+    if diff["manual"]:
+        add("operator_applied", None,
+            f"{_and(diff['manual'])[0].upper() + _and(diff['manual'])[1:]}: the subsystem ran on a value set by an operator.",
+            f"Confirm in the SCATS operator log who applied the {co['now']['manual'][0]['what']}"
+            + (f" at {co['now']['manual'][0]['from']}" if co["now"]["manual"][0].get("from") else "")
+            + " and why, and whether it was removed; if it is applied at this time on other days, review it against "
+            "the site's demand.")
+    if diff["held"]:
+        usual = "" if (co.get("usual") or {}) else " (its usual state is not known)"
+        add("control_held", None,
+            f"{_and(diff['held'])[0].upper() + _and(diff['held'])[1:]}{usual}: the setting was held rather than adapted.",
+            f"Check in SCATS why {_and(diff['held'])} during {window} (an operator action, a schedule or a fallback) and "
+            "whether it is still in force; if not intended, release it.")
+    if diff["coordination"]:
+        link = (co["now"].get("offset") or {}).get("link_site")
+        add("coordination_not_usual", None,
+            f"{_and(diff['coordination'])[0].upper() + _and(diff['coordination'])[1:]}: the subsystem's coordination "
+            "differed from its usual state.",
+            f"Compare the subsystem's marriage, link plan and offset for {window} with the usual weekday in SCATS "
+            "History; if the difference recurs, review the link plan selection and the offsets"
+            + (f" with the neighbouring subsystem of site {link}." if link else " with the neighbouring subsystems."))
+    cs = site["q3"]["components"]["cycle_stability"]
+    if diff["changes"] and (cl["status"] == ABNORMAL or cs["status"] == ABNORMAL):
+        what = (f"the cycle was {_f(cl['current'], 1)} s against a usual {_f(cl['usual'], 1)} s"
+                if cl["status"] == ABNORMAL else
+                f"Cycle Stability was {_f(cs['current'], 1)} against a usual {_f(cs['usual'], 1)}")
+        texts = [x["text"] for x in diff["changes"][:3]]
+        add("coordination_switched", None,
+            f"{_and(texts)[0].upper() + _and(texts)[1:]}, inside the period, and {what}: the change of coordination "
+            "moved the cycle within the period.",
+            f"In SCATS History, check the coordination changes at {_and([x['time'] for x in diff['changes'][:3]])} and "
+            "what triggered them (subsystem votes, a schedule or an operator); if they recur at this time, review the "
+            "marriage and link plan settings of the subsystem.")
     order = ["data", "capacity", "plan", "other_phases", "demand"]
-    out.sort(key=lambda p: (order.index(p["reading"]), p["key"] != "phase_not_run"))
+    # within a reading, the most direct statement first: a phase that did not run, a value set by an operator or held
+    out.sort(key=lambda p: (order.index(p["reading"]), p["key"] not in ("phase_not_run", "operator_applied", "control_held")))
     return out
 
 

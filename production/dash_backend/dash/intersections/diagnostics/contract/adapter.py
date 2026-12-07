@@ -462,6 +462,15 @@ def detail_items(ev: dict) -> list[S.EvidenceItem]:
                                         values={"ds_median": _f(n["ds_median"]), "ds_max": _f(n["ds_max"]),
                                                 "ds_usual_median": _f(st["usual"].get("ds_median")),
                                                 "active_cycle_mean": _f(n["cl_mean"]), "required_cycle_mean": _f(n["rl_mean"])}))
+        co = ctx.get("coordination")
+        if co and co.get("available"):
+            from .. import coordination
+            c = co["now"]
+            items.append(S.EvidenceItem(statement=coordination.sentence(co), source="Control", metric="coordination",
+                                        values={"married_share": _f(c["married"]), "applied_offset_share": _f(c["applied_offset"]),
+                                                "offset_s": _f((c.get("offset") or {}).get("value")),
+                                                "link_plan": _f(c["link_plan"]), "nominal_cycle_s": _f(c["nominal"]),
+                                                "usual_married_share": _f((co.get("usual") or {}).get("married"))}))
     return items
 
 

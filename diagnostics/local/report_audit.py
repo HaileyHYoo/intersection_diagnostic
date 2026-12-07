@@ -207,7 +207,9 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                                    if ev1.get("persistence") else None),
                        "subsystem": ({"single_site": (ev1.get("control") or {}).get("single_site"),
                                       "status": bool((ev1.get("control") or {}).get("status"))}
-                                     if ev1.get("control") else None)}
+                                     if ev1.get("control") else None),
+                       # subsystem_status files (7 Dec 2026): available or why not, and the relations they gave
+                       "coordination": _coordination(ev1)}
         ev2 = two.get("evidence") or {}
         comp = ev2.get("comparison") or {}
         out["d002"] = {"available": ev2.get("available"), "queue": ev2.get("queue"),
@@ -223,6 +225,17 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                        "code_answer": _d002_code(ev2),
                        "generated_by": two.get("generated_by"), "rejected": two.get("rejected")}
     return out
+
+
+def _coordination(ev: dict) -> dict | None:
+    from .. import coordination
+    from ..patterns import COORDINATION
+    co = (ev.get("control") or {}).get("coordination")
+    if not co:
+        return None
+    return {"available": co.get("available"), "reason": co.get("reason"), "weeks": co.get("weeks"),
+            "statement": coordination.sentence(co),
+            "relations": [p["key"] for p in ev.get("patterns") or [] if p["key"] in COORDINATION]}
 
 
 def _d002_code(ev: dict) -> str | None:
@@ -380,7 +393,8 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
     if dx_file:
         dx_file.close()
     (batch / "summary.md").write_text(summary(counts, rows, verdicts, svc) + readings_summary(red_details)
-                                      + length_summary(red_details) + ("\n" + lld.summary(dx_rows) if dx_rows else ""),
+                                      + length_summary(red_details) + coordination_summary(red_details)
+                                      + ("\n" + lld.summary(dx_rows) if dx_rows else ""),
                                       encoding="utf-8")
     (batch / "summary.html").write_text(examples.to_html((batch / "summary.md").read_text(encoding="utf-8"),
                                                          "Report audit - summary"), encoding="utf-8")
@@ -410,6 +424,23 @@ def report_length(r: dict) -> dict:
             "check_words": sum(_words(c) for c in a1.get("suggested_checks") or []),
             "tomtom_words": _words(a2.get("road_user_impact")),
             "report_words": _words((r.get("report") or {}).get("markdown"))}
+
+
+def coordination_summary(reds: list[dict]) -> str:
+    """How many Red reports had the subsystem_status files, why the others did not, and the relations they gave."""
+    cs = [((r.get("d001") or {}).get("coordination")) for r in reds]
+    cs = [c for c in cs if c]
+    if not cs:
+        return ""
+    ok = [c for c in cs if c["available"]]
+    why = Counter(c["reason"] for c in cs if not c["available"])
+    rel = Counter(k for c in ok for k in c["relations"])
+    lines = ["", "## Coordination (subsystem_status files)", "",
+             f"- Available for {len(ok)} of {len(cs)} Red reports in a subsystem; with usual weeks: "
+             f"{sum(1 for c in ok if c.get('weeks'))}."]
+    lines += [f"- Not available: {k} ({n})" for k, n in why.most_common()]
+    lines += [f"- Relation {k}: {n}" for k, n in rel.most_common()]
+    return "\n".join(lines) + "\n"
 
 
 def length_summary(reds: list[dict]) -> str:

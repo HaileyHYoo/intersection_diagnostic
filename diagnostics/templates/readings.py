@@ -456,7 +456,12 @@ SPECIFIC = re.compile("|".join([
 RELATION = re.compile("|".join([
     r"did not come from demand", r"ran out of capacity", r"limited by something other than demand",
     r"reached the approach's capacity", r"held below what the saturation called for", r"moved against demand",
-    r"not of less traffic", r"a closure upstream or a detector", r"points to the counts", r"the phase did not run"]))
+    r"not of less traffic", r"a closure upstream or a detector", r"points to the counts", r"the phase did not run",
+    r"set by an operator", r"held rather than adapted", r"coordination differed from its usual state",
+    r"moved the cycle within the period"]))
+
+
+COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched")
 
 
 def weight(point: str) -> int:
@@ -690,7 +695,8 @@ def readings(ev: dict) -> list[dict]:
     for p in ev.get("patterns") or []:
         f = p["fact"].rstrip(".")
         pro[p["reading"]].append(f[0].lower() + f[1:] if f.startswith(("The ", "Phase ", "Phases ")) else f)
-        if p["reading"] in ("capacity", "data", "plan") and p["key"] != "saturated_below_required":
+        if p["reading"] in ("capacity", "data", "plan") and p["key"] != "saturated_below_required" \
+                and p["key"] not in COORDINATION:
             con["demand"].append(f"{p['approach'] or 'the cycle'} changed while its demand did not rise")
     if ev.get("demand_not_rising") and pro["demand"]:
         con["demand"].append("no assessed approach carried more vehicles than usual")

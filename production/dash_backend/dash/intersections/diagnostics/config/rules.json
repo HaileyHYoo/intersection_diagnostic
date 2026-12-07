@@ -193,5 +193,29 @@
     "note": "mode llm_led: the LLM diagnoses the Red site from numbered facts and the code verifies it (citations, numbers, wording, length); on rejection the code reading is used. mode code: the code reading, worded by the LLM (4 Dec 2026).",
     "mode": "llm_led"
   },
+  "scats_files": {
+    "note": "SCATS files exported once a minute (scats_files.py, 7 Dec 2026). Each folder holds day folders named by day_folder ({date} = YYYY-MM-DD) with one file per minute named by file_name (local time). The environment variables SCATS_SUBSYSTEM_STATUS_DIR, SCATS_STRATEGIC_MONITOR_DIR and SCATS_INDEX_DIR override the folders here. Empty or missing folders: the reports are written without these data. index_dir empty: scats_index next to DIAGNOSTICS_DB. build_index_on_read: index the minutes a report needs when they are not indexed yet (main.py scats-index builds whole days, e.g. nightly).",
+    "subsystem_status_dir": "",
+    "strategic_monitor_dir": "",
+    "index_dir": "",
+    "day_folder": {
+      "subsystem_status": "subsystem_status_{date}",
+      "strategic_monitor": "strategic-monitor_{date}"
+    },
+    "file_name": "%Y-%m-%d_%H-%M-%S.json",
+    "timestamp_zone": "Australia/Melbourne",
+    "build_index_on_read": true,
+    "minutes_before": 16,
+    "minutes_after": 2,
+    "state_valid_minutes": 15
+  },
+  "coordination": {
+    "note": "The subsystem's control state in the D001 report, from the subsystem_status files (coordination.py, 7 Dec 2026): marriage, link and subsystem plan, applied offset, nominal cycle, locked or fixed-time flags and operator-applied values. Shares are of the 30 minutes. min_coverage: the share of the period the files must cover. married_change: the change of the married share against usual that is reported. offset_change_s: the change of the applied offset against usual. locked_share: the share of the period a lock or fixed-time flag must hold. Supplementary only: the screening category does not use it.",
+    "enabled": true,
+    "min_coverage": 0.5,
+    "married_change": 0.5,
+    "offset_change_s": 5,
+    "locked_share": 0.5
+  },
   "production_switches": "Switches on in production: all (tools/build_production.py; methodology owner, 23 Nov 2026). The source rules.json keeps them off."
 }

@@ -23,6 +23,9 @@
     python main.py tomtom-check --site 4397 --end 2026-11-10T08:30      TomTom delay, queue and speed, now and usual
     python main.py subsystem-check --site 4864 --end 2026-11-10T08:30   subsystem_status fields and SCATS measurements
     python main.py measure-check --site 4864 --end 2026-11-10T08:30     unused SCATS measurements: keys and the site's records
+    python main.py scats-profile --kind subsystem_status --date 2026-11-26 [--every 5]   value summary of the SCATS files
+    python main.py scats-index --date 2026-11-26 [--to 2026-11-30]   condensed index of the subsystem_status files
+    python main.py coordination-check --site 4449 --end 2026-11-26T08:30   the subsystem's control state from the files
     python main.py site-history --site 4397 --from 2026-10-01 --to 2026-10-31   categories over screened periods
     python main.py watch                             (later extension) screen every new period as it completes
     python main.py backfill --from ... --to ...      (later extension) screen past periods one by one
@@ -463,6 +466,59 @@ def cmd_subsystem_check(args):
         print("Saved:", path)
 
 
+def _progress(label):
+    def show(i, n):
+        if i == n or i % 20 == 0:
+            print(f"  {label}: {i}/{n} files", flush=True)
+    return show
+
+
+def cmd_scats_profile(args):
+    """Field value summary of one day of SCATS files (subsystem_status or strategic_monitor), to send for review."""
+    from diagnostics import scats_files as sf
+    from diagnostics.local import scats_profile
+    from diagnostics.settings import Settings
+    cfg = sf.config(Settings().rules)
+    p = scats_profile.profile(cfg, args.kind, date.fromisoformat(args.date), args.every, args.limit,
+                              _progress(args.kind))
+    print("Saved:", scats_profile.save(p, args.out))
+
+
+def cmd_scats_index(args):
+    """Build the condensed subsystem_status index for whole days (e.g. nightly, so reports read it at once)."""
+    from diagnostics import scats_files as sf
+    from diagnostics.settings import Settings
+    cfg = sf.config(Settings().rules)
+    if not sf.available(cfg, "subsystem_status"):
+        raise SystemExit("No subsystem_status folder: set SCATS_SUBSYSTEM_STATUS_DIR or rules.json "
+                         "scats_files.subsystem_status_dir.")
+    day, last = date.fromisoformat(args.date), date.fromisoformat(args.to or args.date)
+    while day <= last:
+        print(day, sf.build(cfg, day, progress=_progress(str(day))), "->", sf.index_file(cfg, day))
+        day += timedelta(days=1)
+
+
+def cmd_coordination_check(args):
+    """The control state of a site's subsystem in a period and its reference weeks, from the subsystem_status files."""
+    from diagnostics import coordination, subsystems
+    from diagnostics.settings import Settings
+    from diagnostics.timewin import period_ending
+    settings = Settings()
+    period = period_ending(args.end, settings.rules)
+    for site in args.site:
+        co = coordination.safe_context(settings, subsystems.membership(site), period)
+        print(f"Site {site}, {period.label()}")
+        print("  " + (coordination.sentence(co) or "not in a subsystem"))
+        d = coordination.differences(co, settings.rules)
+        for k, v in d.items():
+            if v:
+                print(f"  {k}: {v}")
+        path = Path(args.out_dir) / f"coordination_check_{site}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(co, indent=2, default=str), encoding="utf-8")
+        print("  Saved:", path)
+
+
 def cmd_tomtom_check(args):
     """What TomTom data a site has now and in its reference weeks (delay, site KPIs, queue, link speed)."""
     from diagnostics.local import tomtom_check
@@ -736,6 +792,25 @@ def main(argv=None) -> int:
     p.add_argument("--end", help="period end (default: the latest completed period)")
     p.add_argument("--out-dir", default=str(ROOT / "out"))
     p.set_defaults(func=cmd_subsystem_check)
+
+    p = sub.add_parser("scats-profile", help="value summary of a day of SCATS files, to read field meanings")
+    p.add_argument("--kind", choices=["subsystem_status", "strategic_monitor"], default="subsystem_status")
+    p.add_argument("--date", required=True, help="YYYY-MM-DD (the day folder)")
+    p.add_argument("--every", type=int, default=1, help="read every Nth file (default: every file)")
+    p.add_argument("--limit", type=int, default=None, help="read at most this many files")
+    p.add_argument("--out", default=None, help="output .md (a .json is written beside it) or .json")
+    p.set_defaults(func=cmd_scats_profile)
+
+    p = sub.add_parser("scats-index", help="condensed index of the subsystem_status files of whole days")
+    p.add_argument("--date", required=True, help="YYYY-MM-DD")
+    p.add_argument("--to", default=None, help="last day (YYYY-MM-DD) to index a range")
+    p.set_defaults(func=cmd_scats_index)
+
+    p = sub.add_parser("coordination-check", help="a site's subsystem control state from the subsystem_status files")
+    p.add_argument("--site", nargs="+", required=True)
+    p.add_argument("--end", required=True, help="period end, e.g. 2026-11-26T08:30")
+    p.add_argument("--out-dir", default="out/coordination_check")
+    p.set_defaults(func=cmd_coordination_check)
 
     p = sub.add_parser("measure-check", help="unused SCATS measurements: tag/field keys and a site's records")
     p.add_argument("--site", nargs="+", required=True)
