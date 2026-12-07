@@ -44,11 +44,10 @@ DEFAULTS = {
     "state_valid_minutes": 15,
 }
 ENV = {"subsystem_status": "SCATS_SUBSYSTEM_STATUS_DIR", "strategic_monitor": "SCATS_STRATEGIC_MONITOR_DIR"}
-INDEX_VERSION = 1
+INDEX_VERSION = 2          # 2 (8 Dec 2026): the nominal cycle is a range per run, not part of the state
 
 # the control state of a subsystem record: (column, path in the record, kind)
 STATE = (
-    ("nominal", ("CycleLengthData", "NominalCycleLength"), int),
     ("cl_fixed", ("CycleLengthData", "FixedTimeFlag"), int),
     ("cl_lock", ("CycleLengthData", "LockFlag"), int),
     ("cl_trim", ("CycleLengthData", "TrimFlag"), int),
@@ -85,7 +84,10 @@ STATE = (
     ("ua_ft_dur", ("FixedTimePlanDuration",), int),
 )
 STATE_COLS = tuple(c for c, _, _ in STATE)
-COUNT_COLS = ("lp_vote_other", "ss_vote_other", "md_vote_other", "fallback_max", "critical")
+# NominalCycleLength moves every one or two minutes in some subsystems (CA2-20, 26 Nov 2026: 75-100 s within 30 min),
+# so it is kept as the range of each run, not as part of the state
+COUNT_COLS = ("lp_vote_other", "ss_vote_other", "md_vote_other", "fallback_max", "critical", "nominal_min",
+              "nominal_max")
 
 
 # ------------------------------------------------------------------ configuration
@@ -281,7 +283,7 @@ def _condense(paths: list[Path], zone: ZoneInfo) -> tuple[list[tuple], dict[str,
                 close(key)
                 run = None
             if run is None:
-                run = open_runs[key] = [t, t, 0, st, [0, 0, 0, 0, 0]]
+                run = open_runs[key] = [t, t, 0, st, [0, 0, 0, 0, 0, None, None]]
             run[1], run[2] = t, run[2] + 1
             c = run[4]
             lp, ss = _get(r, ("VotedLinkPlan",), int), _get(r, ("VotedSubsystemPlan",), int)
@@ -290,6 +292,9 @@ def _condense(paths: list[Path], zone: ZoneInfo) -> tuple[list[tuple], dict[str,
             c[2] += int(_get(r, ("MarriageStatus", "MarriageDivorceVote"), int) != st[a("married")])
             c[3] = max(c[3], _get(r, ("FallbackTime",), int))
             c[4] = _get(r, ("CriticalSite",), int) or c[4]
+            nom = _get(r, ("CycleLengthData", "NominalCycleLength"), int)
+            c[5] = nom if c[5] is None else min(c[5], nom)
+            c[6] = nom if c[6] is None else max(c[6], nom)
         done[p.name] = (len(recs), None)
     for key in list(open_runs):
         close(key)

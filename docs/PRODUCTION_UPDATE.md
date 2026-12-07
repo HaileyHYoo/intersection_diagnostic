@@ -448,3 +448,9 @@ green"). Fixes: a green failure reads as demand only when the approach's volume 
 within its range was read as demand); the code assessment given to the LLM carries each relation's check
 (`relation_checks`), and the LLM bases the check of a reading that rests on a relation on it (4881's checks named the
 detectors rather than whether the phases ran to their maximum).
+
+Follow-up (8 Dec 2026, sites 4392, 4393, 4395 on 24 and 26 Nov): in subsystem CA2-20 the NominalCycleLength moved every
+one or two minutes (75-100 s within 30 minutes), so it is no longer part of the control state: the index keeps its range
+per run (index version 2; earlier index files are left unused) and the statement gives "nominal cycle 75-100 s"; a
+change of it is not a coordination change. A user-applied value with a negative duration (CA2-20: link plan 249, -1)
+is written "with no end time". An operator-applied value without usual weeks says "(its usual state is not known)".

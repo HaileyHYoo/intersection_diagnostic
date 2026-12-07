@@ -93,8 +93,7 @@ def summary(rows: list[dict], start_utc: datetime, end_utc: datetime, zone: Zone
         manual += [{**e, "minutes": round(e.pop("s") / 60)} for e in seen.values()]
     changes = []
     for (r0, _, _), (r1, a, _) in zip(iv, iv[1:]):
-        for col, what in (("married", "marriage"), ("link_plan", "link plan"), ("ss_plan", "subsystem plan"),
-                          ("nominal", "nominal cycle")):
+        for col, what in (("married", "marriage"), ("link_plan", "link plan"), ("ss_plan", "subsystem plan")):
             if r0[col] != r1[col]:
                 changes.append({"time": _clock(a, zone), "what": what, "from": r0[col], "to": r1[col]})
         o0 = r0["offset"] if applied(r0) else None
@@ -104,7 +103,7 @@ def summary(rows: list[dict], start_utc: datetime, end_utc: datetime, zone: Zone
     n = sum(r["n"] for r, _, _ in iv)
     lp, lp_share = dominant("link_plan")
     ss, ss_share = dominant("ss_plan")
-    nom, nom_share = dominant("nominal")
+    noms = [x for r, _, _ in iv for x in (r["nominal_min"], r["nominal_max"]) if x is not None]
     return {
         "coverage": round(covered / (hi - lo), 2), "records": n,
         "married": share(lambda r: r["married"] == 1),
@@ -114,7 +113,7 @@ def summary(rows: list[dict], start_utc: datetime, end_utc: datetime, zone: Zone
         "offsets": sorted({k[0] for k in offs}),
         "link_plan": lp, "link_plan_share": lp_share,
         "ss_plan": ss, "ss_plan_share": ss_share,
-        "nominal": nom, "nominal_share": nom_share,
+        "nominal_min": min(noms) if noms else None, "nominal_max": max(noms) if noms else None,
         "locked": {name: share(lambda r, c=col: r[c] == 1) for col, name in LOCKS.items()
                    if any(r[col] for r, _, _ in iv)},
         "fixed": {name: share(lambda r, c=col: r[c] == 1) for col, name in FIXED.items()
@@ -138,8 +137,10 @@ def _usual(weeks: list[dict]) -> dict:
         "link_plan": mode([w["link_plan"] for w in weeks]),
         "link_plans": sorted({w["link_plan"] for w in weeks}),
         "ss_plan": mode([w["ss_plan"] for w in weeks]),
-        "nominal": mode([w["nominal"] for w in weeks]),
-        "nominals": sorted({w["nominal"] for w in weeks}),
+        "nominal_min": median(w["nominal_min"] for w in weeks if w["nominal_min"] is not None)
+        if any(w["nominal_min"] is not None for w in weeks) else None,
+        "nominal_max": median(w["nominal_max"] for w in weeks if w["nominal_max"] is not None)
+        if any(w["nominal_max"] is not None for w in weeks) else None,
         "manual_weeks": sum(bool(w["manual"]) for w in weeks),
         "locked_weeks": sum(bool(w["locked"]) for w in weeks),
         "fixed_weeks": sum(bool(w["fixed"]) for w in weeks),
@@ -230,11 +231,14 @@ def sentence(co: dict | None) -> str | None:
         lp += f" (usual {_and_or(u['link_plans'])})"
     parts.append(lp)
     parts.append(f"subsystem plan {n['ss_plan']}" + (f" (usual {u['ss_plan']})" if u else ""))
-    parts.append(f"nominal cycle {n['nominal']} s" + (f" (usual {_and_or(u['nominals'], ' s')})" if u else ""))
+    if n.get("nominal_min") is not None:
+        rng = lambda a, b: f"{a:.0f} s" if a == b else f"{a:.0f}-{b:.0f} s"
+        parts.append(f"nominal cycle {rng(n['nominal_min'], n['nominal_max'])}"
+                     + (f" (usual {rng(u['nominal_min'], u['nominal_max'])})" if u and u.get("nominal_min") is not None else ""))
     flags = [f"{k} locked for {_mins(v)}" for k, v in n["locked"].items() if v]
     flags += [f"{k} on fixed time for {_mins(v)}" for k, v in n["fixed"].items() if v]
     flags += [f"an operator applied the {m['what']} ({m['value']}{m['unit']}"
-              + (f", for {m['duration_min']} min" if m.get("duration_min") else "") + ") "
+              + _duration(m) + ") "
               + (f"from {m['from']}" if m.get("from") else "from before the period") for m in n["manual"]]
     parts.append("; ".join(flags) if flags else "no locked, fixed-time or operator-applied values")
     text = f"Coordination (subsystem_status files): {name}: " + "; ".join(parts) + "."
@@ -246,6 +250,14 @@ def sentence(co: dict | None) -> str | None:
         text += (f" Usual state: not known (subsystem_status files for {co['weeks']} reference week"
                  f"{'' if co['weeks'] == 1 else 's'})." if co.get("weeks") is not None else "")
     return text
+
+
+def _duration(m: dict, lead: str = ", ") -> str:
+    """The applied value's duration: a negative one (seen: -1) is read as no end time."""
+    d = m.get("duration_min")
+    if not d:
+        return ""
+    return f"{lead}with no end time" if d < 0 else f"{lead}for {d} min"
 
 
 def _and_or(xs: list, unit: str = "") -> str:
@@ -264,7 +276,7 @@ def differences(co: dict | None, rules: dict | None = None) -> dict:
     for m in n["manual"]:
         out["manual"].append(f"an operator applied the {m['what']} ({m['value']}{m['unit']}) "
                              + (f"from {m['from']}" if m.get("from") else "from before the period")
-                             + (f" for {m['duration_min']} min" if m.get("duration_min") else ""))
+                             + _duration(m, lead=" "))
     for k, v in n["locked"].items():
         if v >= c["locked_share"] and not (u and u["locked_weeks"] * 2 > co["weeks"]):
             out["held"].append(f"the {k} was locked for {_mins(v)}")
@@ -282,14 +294,11 @@ def differences(co: dict | None, rules: dict | None = None) -> dict:
         if (n.get("offset") or {}).get("share", 0) >= 0.5 and u.get("offset") is not None \
                 and abs(o - u["offset"]) >= c["offset_change_s"] and o not in u["offsets"]:
             out["coordination"].append(f"its applied offset was {_off(o)} against a usual {_off(u['offset'])}")
-        if n["nominal_share"] >= 0.5 and n["nominal"] not in u["nominals"]:
-            out["coordination"].append(f"its nominal cycle was {n['nominal']} s against a usual "
-                                       f"{_and_or(u['nominals'], ' s')}")
         if not out["coordination"] and not out["manual"] and not out["held"]:
-            out["as_usual"].append(f"the subsystem's marriage, link plan {n['link_plan']}, offset and nominal cycle "
+            out["as_usual"].append(f"the subsystem's marriage, link plan {n['link_plan']} and offset "
                                    f"were as usual ({co['weeks']} weeks)")
     for ch in n["changes"]:
-        if ch["what"] in ("marriage", "link plan", "subsystem plan", "nominal cycle"):
+        if ch["what"] in ("marriage", "link plan", "subsystem plan"):
             word = ({1: "married", 0: "divorced"}.get(ch["to"], f"marriage {ch['to']}") if ch["what"] == "marriage"
                     else f"{ch['what']} changed from {ch['from']} to {ch['to']}")
             out["changes"].append({"time": ch["time"], "text": f"the subsystem {word} at {ch['time']}"})

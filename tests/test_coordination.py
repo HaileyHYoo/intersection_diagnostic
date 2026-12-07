@@ -153,9 +153,27 @@ class SummaryTests(Base):
             write_day(self.root, day - timedelta(weeks=weeks), lambda t: {})
         c = co.context(self.settings, self.member, self.period)
         d = co.differences(c, self.rules)
-        self.assertEqual(d["as_usual"], ["the subsystem's marriage, link plan 1, offset and nominal cycle were as usual "
-                                         "(2 weeks)"])
+        self.assertEqual(d["as_usual"], ["the subsystem's marriage, link plan 1 and offset were as usual (2 weeks)"])
         self.assertIsNone(co.brief(c))
+
+
+class Ca2Tests(Base):
+    """Subsystem CA2-20 (critical site 4393), 26 Nov 2026 08:00-08:30: the nominal cycle moved every one or two
+    minutes, the link plan was locked and a user-applied link plan of 249 had a duration of -1."""
+
+    def test_moving_nominal_cycle_is_a_range_not_a_change(self):
+        write_day(self.root, date(2026, 11, 26), lambda t: {"nominal": 75 + 5 * (t.minute % 6)})
+        c = co.context(self.settings, self.member, self.period)
+        self.assertEqual((c["now"]["nominal_min"], c["now"]["nominal_max"]), (75, 100))
+        self.assertEqual(c["now"]["changes"], [])
+        self.assertIn("nominal cycle 75-100 s", co.sentence(c))
+
+    def test_negative_duration_is_no_end_time(self):
+        write_day(self.root, date(2026, 11, 26), lambda t: {"ua_cl": 249, "ua_cl_dur": -1})
+        c = co.context(self.settings, self.member, self.period)
+        self.assertIn("(249 s, with no end time) from before the period", co.sentence(c))
+        self.assertEqual(co.differences(c)["manual"],
+                         ["an operator applied the cycle length (249 s) from before the period with no end time"])
 
 
 class DiagnosisTests(Base):

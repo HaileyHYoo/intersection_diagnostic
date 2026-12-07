@@ -469,7 +469,7 @@ def detail_items(ev: dict) -> list[S.EvidenceItem]:
             items.append(S.EvidenceItem(statement=coordination.sentence(co), source="Control", metric="coordination",
                                         values={"married_share": _f(c["married"]), "applied_offset_share": _f(c["applied_offset"]),
                                                 "offset_s": _f((c.get("offset") or {}).get("value")),
-                                                "link_plan": _f(c["link_plan"]), "nominal_cycle_s": _f(c["nominal"]),
+                                                "link_plan": _f(c["link_plan"]), "nominal_cycle_max_s": _f(c.get("nominal_max")),
                                                 "usual_married_share": _f((co.get("usual") or {}).get("married"))}))
     return items
 

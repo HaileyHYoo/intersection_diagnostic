@@ -345,7 +345,9 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
     diff = co_mod.differences(co, rules)
     if diff["manual"]:
         add("operator_applied", None,
-            f"{_and(diff['manual'])[0].upper() + _and(diff['manual'])[1:]}: the subsystem ran on a value set by an operator.",
+            f"{_and(diff['manual'])[0].upper() + _and(diff['manual'])[1:]}"
+            + ("" if (co.get("usual") or {}) else " (its usual state is not known)")
+            + ": the subsystem ran on a value set by an operator.",
             f"Confirm in the SCATS operator log who applied the {co['now']['manual'][0]['what']}"
             + (f" at {co['now']['manual'][0]['from']}" if co["now"]["manual"][0].get("from") else "")
             + " and why, and whether it was removed; if it is applied at this time on other days, review it against "
