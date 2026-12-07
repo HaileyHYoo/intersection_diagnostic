@@ -21,8 +21,10 @@ needs (build_index_on_read) or for whole days in advance (main.py scats-index, e
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -103,29 +105,79 @@ def root(cfg: dict, kind: str) -> Path | None:
     return Path(p) if p and Path(p).is_dir() else None
 
 
+KEYWORD = {"subsystem_status": "subsystem", "strategic_monitor": "strategic"}
+STAMP = re.compile(r"(\d{4})-(\d{2})-(\d{2})[_T ](\d{2})[-_:.]?(\d{2})[-_:.]?(\d{2})")
+
+
 def day_dir(cfg: dict, kind: str, day: date) -> Path | None:
+    """The day folder: the configured name, else a folder under the root whose name holds the date and the kind
+    ("subsystem" / "strategic", any case; seen: folders unpacked inside a folder of the same name)."""
     base = root(cfg, kind)
     if base is None:
         return None
     name = cfg["day_folder"].get(kind, "")
-    p = base / name.format(date=day.isoformat()) if name else base
-    return p if p.is_dir() else None
+    if not name:
+        return base
+    p = base / name.format(date=day.isoformat())
+    if p.is_dir():
+        return p
+    key = KEYWORD[kind]
+    for q in sorted(base.iterdir()):
+        if q.is_dir() and day.isoformat() in q.name and key in q.name.lower().replace("-", "_"):
+            return q
+    return None
+
+
+def _stamp(name: str, fmt: str) -> datetime | None:
+    try:
+        return datetime.strptime(name, fmt)
+    except ValueError:
+        m = STAMP.search(name)
+        try:
+            return datetime(*map(int, m.groups())) if m else None
+        except ValueError:
+            return None
+
+
+def _json_files(folder: Path, depth: int = 2):
+    for p in folder.iterdir():
+        if p.is_dir() and depth > 0:
+            yield from _json_files(p, depth - 1)
+        elif p.is_file() and (p.name.lower().endswith(".json") or p.name.lower().endswith(".json.gz")):
+            yield p
 
 
 def files_of_day(cfg: dict, kind: str, day: date) -> list[tuple[datetime, Path]]:
-    """[(local time from the name, path)] of one day, in time order; [] when the day is missing."""
+    """[(local time from the name, path)] of one day, in time order; [] when the day is missing. A name that does not
+    match file_name is read by the date and time in it (YYYY-MM-DD_HH-MM-SS); a folder inside the day folder is read
+    too (one level deeper)."""
     folder = day_dir(cfg, kind, day)
     if folder is None:
         return []
     out = []
-    for p in folder.iterdir():
-        try:
-            t = datetime.strptime(p.name, cfg["file_name"])
-        except ValueError:
-            continue
-        if t.date() == day or not cfg["day_folder"].get(kind):
+    for p in _json_files(folder):
+        t = _stamp(p.name, cfg["file_name"])
+        if t is not None and (t.date() == day or not cfg["day_folder"].get(kind)):
             out.append((t, p))
     return sorted(out)
+
+
+def check(cfg: dict, kind: str, day: date) -> dict:
+    """What the code finds for one day: to see why a report says "no files" (main.py scats-files)."""
+    base = cfg.get(f"{kind}_dir") or ""
+    out = {"kind": kind, "root": base, "root_exists": bool(base) and Path(base).is_dir(), "day_folder": None,
+           "files": 0, "first": None, "last": None, "unread_names": [], "folders_under_root": []}
+    if out["root_exists"]:
+        out["folders_under_root"] = sorted(q.name for q in Path(base).iterdir() if q.is_dir())[:20]
+    folder = day_dir(cfg, kind, day)
+    if folder is None:
+        return out
+    files = files_of_day(cfg, kind, day)
+    out.update(day_folder=str(folder), files=len(files), first=files[0][1].name if files else None,
+               last=files[-1][1].name if files else None)
+    read = {p for _, p in files}
+    out["unread_names"] = [q.name for q in list(folder.iterdir())[:200] if q.is_file() and q not in read][:10]
+    return out
 
 
 def files_between(cfg: dict, kind: str, start_local: datetime, end_local: datetime) -> list[tuple[datetime, Path]]:
@@ -143,7 +195,8 @@ def available(cfg: dict, kind: str) -> bool:
 
 # ------------------------------------------------------------------ records
 def load(path: Path) -> list:
-    with open(path, "rb") as f:
+    opener = gzip.open if path.name.lower().endswith(".gz") else open
+    with opener(path, "rb") as f:
         data = json.loads(f.read())
     return data if isinstance(data, list) else list(data.values()) if isinstance(data, dict) else []
 

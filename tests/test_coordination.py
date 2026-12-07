@@ -99,6 +99,14 @@ class FilesTests(Base):
         self.assertEqual([r["link_plan"] for r in seg["rows"]], [1, 3])
         self.assertEqual(seg["missing"], 0)
 
+    def test_a_nested_day_folder_and_other_file_names_are_found(self):
+        nested = self.root / "subsystem_status_2026-11-26" / "subsystem_status_2026-11-26"
+        nested.mkdir(parents=True)
+        (nested / "subsystem_status_2026-11-26_08-00-50.json").write_text("[]")
+        (nested / "notes.txt").write_text("")
+        c = sf.check(sf.config(self.rules), "subsystem_status", date(2026, 11, 26))
+        self.assertEqual((c["files"], c["first"], c["unread_names"]), (1, "subsystem_status_2026-11-26_08-00-50.json", []))
+
     def test_real_records_are_read(self):
         recs = json.loads(FIXTURE.read_text())
         st = dict(zip(sf.STATE_COLS, sf.state_of(recs[0])))

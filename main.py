@@ -24,6 +24,7 @@
     python main.py subsystem-check --site 4864 --end 2026-11-10T08:30   subsystem_status fields and SCATS measurements
     python main.py measure-check --site 4864 --end 2026-11-10T08:30     unused SCATS measurements: keys and the site's records
     python main.py scats-profile --kind subsystem_status --date 2026-11-26 [--every 5]   value summary of the SCATS files
+    python main.py scats-files --date 2026-11-26    which SCATS folders and files are found for a day
     python main.py scats-index --date 2026-11-26 [--to 2026-11-30]   condensed index of the subsystem_status files
     python main.py coordination-check --site 4449 --end 2026-11-26T08:30   the subsystem's control state from the files
     python main.py site-history --site 4397 --from 2026-10-01 --to 2026-10-31   categories over screened periods
@@ -484,6 +485,19 @@ def cmd_scats_profile(args):
     print("Saved:", scats_profile.save(p, args.out))
 
 
+def cmd_scats_files(args):
+    """Which folder and files the code finds for a day (why a report says "no subsystem_status files")."""
+    from diagnostics import scats_files as sf
+    from diagnostics.settings import Settings
+    cfg = sf.config(Settings().rules)
+    for kind in sf.KINDS:
+        c = sf.check(cfg, kind, date.fromisoformat(args.date))
+        print(f"{kind}:")
+        for k, v in c.items():
+            if k != "kind":
+                print(f"  {k}: {v}")
+
+
 def cmd_scats_index(args):
     """Build the condensed subsystem_status index for whole days (e.g. nightly, so reports read it at once)."""
     from diagnostics import scats_files as sf
@@ -800,6 +814,10 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int, default=None, help="read at most this many files")
     p.add_argument("--out", default=None, help="output .md (a .json is written beside it) or .json")
     p.set_defaults(func=cmd_scats_profile)
+
+    p = sub.add_parser("scats-files", help="which SCATS folders and files are found for a day")
+    p.add_argument("--date", required=True, help="YYYY-MM-DD")
+    p.set_defaults(func=cmd_scats_files)
 
     p = sub.add_parser("scats-index", help="condensed index of the subsystem_status files of whole days")
     p.add_argument("--date", required=True, help="YYYY-MM-DD")
