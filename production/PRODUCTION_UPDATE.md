@@ -454,3 +454,10 @@ one or two minutes (75-100 s within 30 minutes), so it is no longer part of the 
 per run (index version 2; earlier index files are left unused) and the statement gives "nominal cycle 75-100 s"; a
 change of it is not a coordination change. A user-applied value with a negative duration (CA2-20: link plan 249, -1)
 is written "with no end time". An operator-applied value without usual weeks says "(its usual state is not known)".
+
+Follow-up (8 Dec 2026): `green_failure` also fires when an approach's mean TomTom control delay is at least
+`delay_over_cycle` (1.0) times the site's cycle, from at least 5 probe vehicles, whatever the multi-stop share.
+`python main.py green-failure-scan --end ... [--ratio 1.0] [--report]` lists, network-wide, every approach whose mean
+control delay is at least that ratio of the cycle (site AvgCycle, else the subsystem's active cycle), with the usual
+delay, the probe vehicles, the site's category and why; `--report` writes the audit reports of the sites found.
+24 Nov 2026: 50 approaches at 08:00-08:30 and 89 at 17:00-17:30.

@@ -45,6 +45,8 @@ DEFAULTS = {
     # 5-9 probe vehicles are enough when the control delay rose too (24 Nov 2026: 4235, 3065, 4816 had 5-6 vehicles,
     # 60-67% stopping more than once against 0-29% usual and twice the usual delay)
     "multi_stop_min_vehicles_with_delay": 5, "multi_stop_delay_rise_s": 15,
+    "delay_over_cycle": 1.0,                         # or a mean control delay at least this many cycles
+
 }
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
@@ -89,7 +91,7 @@ def road(tomtom: dict | None, link_speed: dict | None) -> dict[str, dict]:
             r.update(queue=a["queue_mean_m"], queue_usual=u["queue_mean_m"])
         if a.get("control_delay_s") is not None and u.get("control_delay_s") is not None:
             r.update(delay=a["control_delay_s"], delay_usual=u["control_delay_s"], vehicles=a.get("vehicles"))
-        if a.get("adequate") and a.get("multi_stop_rate") is not None:
+        if a.get("adequate") and (a.get("multi_stop_rate") is not None or a.get("control_delay_s") is not None):
             r.update(multi_stop=a["multi_stop_rate"], multi_stop_usual=u.get("multi_stop_rate"),
                      probe_vehicles=a.get("vehicles") or 0, control_delay=a.get("control_delay_s"))
     for a in (link_speed or {}).get("approaches") or []:
@@ -233,14 +235,21 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
         cd, cu = r.get("control_delay"), r.get("delay_usual")
         delay_rose = cd is not None and cu is not None and cd >= cu + c["multi_stop_delay_rise_s"]
         need = c["multi_stop_min_vehicles_with_delay"] if delay_rose else c["multi_stop_min_vehicles"]
-        if ms is None or ms < c["multi_stop_rate"] or r["probe_vehicles"] < need \
-                or (mu is not None and ms < mu + c["multi_stop_rise"]):
+        by_stops = (ms is not None and ms >= c["multi_stop_rate"] and r["probe_vehicles"] >= need
+                    and (mu is None or ms >= mu + c["multi_stop_rise"]))
+        # the mean delay longer than the cycle (8 Dec 2026, green-failure-scan): the average vehicle waited more than a
+        # whole cycle, whatever the multi-stop share
+        by_delay = (cd is not None and cyc and cd >= c["delay_over_cycle"] * cyc
+                    and r["probe_vehicles"] >= c["multi_stop_min_vehicles_with_delay"])
+        if not (by_stops or by_delay):
             continue
         v = vols.get(label)
         # more vehicles: above the approach's normal range (4816 Church Street [N], 24 Nov: +5% within its range was
         # read as demand)
         more = bool(v) and v["status"] == ABNORMAL and v["direction"] == "HIGH"
         usual = f"usual {_f(100 * mu)}%" if mu is not None else "usual not known"
+        stops = (f"{_f(100 * ms)}% of {r['probe_vehicles']} TomTom probe vehicles stopped more than once ({usual})"
+                 if ms is not None else f"{r['probe_vehicles']} TomTom probe vehicles were observed")
         delay = ""
         if r.get("control_delay") is not None and cyc:
             delay = (f", with a mean control delay of {_f(r['control_delay'], 1)} s"
@@ -250,8 +259,7 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
         vol = (f"; it carried more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min)" if more else
                f"; it carried no more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min)" if v else "")
         add("green_failure", label,
-            f"On {label}, {_f(100 * ms)}% of {r['probe_vehicles']} TomTom probe vehicles stopped more than once "
-            f"({usual}){delay}{vol}: vehicles were not cleared in one green.",
+            f"On {label}, {stops}{delay}{vol}: vehicles were not cleared in one green.",
             f"Confirm in SCATS History for {window} whether the phases serving {label} ran to their maximum and how "
             "saturated its strategic approach was, and whether its queue reached back from the downstream junction "
             f"(TomTom queue, cameras); if it recurs, review the split and maximum times for {label}"

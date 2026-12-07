@@ -232,6 +232,16 @@ class GreenFailureTests(unittest.TestCase):
         ev = self.ev(0.6, 0.0, vehicles=5)
         self.assertIn("(usual 40.0 s)", ev["patterns"][0]["fact"])
 
+    def test_a_mean_delay_longer_than_the_cycle_is_enough(self):
+        """green-failure-scan, 8 Dec 2026: delay 125 s at a 119.6 s cycle, multi-stop share as usual."""
+        s = site("4881", [approach("City Road", "NE", 646, 640, 600, 700)], cycle=measure(119.6, 120.0, 118.0, 122.0))
+        tt = {"approaches": [{"approach": "City Road [NE]", "on_site": True, "link": "x", "adequate": True,
+                              "multi_stop_rate": 0.1, "vehicles": 6, "control_delay_s": 125.0, "queue_adequate": False,
+                              "usual": {"multi_stop_rate": 0.1, "control_delay_s": 110.0}}]}
+        ev = d001.evidence(s, {"local": "p"}, road={"tomtom": tt, "link_speed": None})
+        p = [x for x in ev["patterns"] if x["key"] == "green_failure"][0]
+        self.assertIn("mean control delay of 125.0 s (usual 110.0 s) longer than a cycle of 119.6 s", p["fact"])
+
     def test_not_on_few_vehicles_or_a_usual_state(self):
         self.assertNotIn("green_failure", keys(self.ev(0.667, None, vehicles=3)))
         self.assertNotIn("green_failure", keys(self.ev(0.35, 0.3)))
