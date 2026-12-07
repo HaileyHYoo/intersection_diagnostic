@@ -171,7 +171,7 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
     from ..templates import d001
     q1, comps = s.get("q1") or {}, (s.get("q3") or {}).get("components") or {}
     out = {"period": label, "period_local": p["period"]["local"], "run_id": run_id, "site": s["site"],
-           "name": s.get("name") or "", "category": s["category"],
+           "name": s.get("name") or "", "category": s["category"], "reasons": s.get("reasons") or [],
            "q2": {"tolerated": (s.get("q2") or {}).get("tolerated", []),
                   "detectors": len((s.get("q2") or {}).get("detectors", []))},
            "q1": {"status": q1.get("status"), "approaches": _rows(q1.get("approaches", [])),
@@ -209,7 +209,9 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                                       "status": bool((ev1.get("control") or {}).get("status"))}
                                      if ev1.get("control") else None),
                        # subsystem_status files (7 Dec 2026): available or why not, and the relations they gave
-                       "coordination": _coordination(ev1)}
+                       "coordination": _coordination(ev1),
+                       "patterns": [p["key"] + (f" ({p['approach']})" if p.get("approach") else "")
+                                    for p in ev1.get("patterns") or []]}
         ev2 = two.get("evidence") or {}
         comp = ev2.get("comparison") or {}
         out["d002"] = {"available": ev2.get("available"), "queue": ev2.get("queue"),
@@ -313,7 +315,8 @@ def run(svc, periods: list[tuple[str, str]], out_dir, amber_speed: bool = True, 
                     if s is None:
                         by_site[x] += [f"### {label}: not in the run", ""]
                     elif s["category"] != RED and s["category"] not in AMBERS:
-                        by_site[x] += [f"### {label}: {s.get('label') or s['category']}", ""]
+                        why = [f"- Why: {r}" for r in s.get("reasons") or []] + [f"- Note: {n}" for n in s.get("notes") or []]
+                        by_site[x] += [f"### {label}: {s.get('label') or s['category']}", ""] + why + ([""] if why else [])
             for k, s in enumerate(reds, 1):
                 try:
                     r = svc.diagnose(run_id, s["site"], reuse=resume)

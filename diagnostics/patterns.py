@@ -42,6 +42,9 @@ DEFAULTS = {
     "persistent_volume_pct": 50,                     # a volume this far above usual at a recurring site
     # green failure (7 Dec 2026): TomTom's share of probe vehicles that stopped more than once on the approach
     "multi_stop_rate": 0.2, "multi_stop_rise": 0.1, "multi_stop_min_vehicles": 10,
+    # 5-9 probe vehicles are enough when the control delay rose too (24 Nov 2026: 4235, 3065, 4816 had 5-6 vehicles,
+    # 60-67% stopping more than once against 0-29% usual and twice the usual delay)
+    "multi_stop_min_vehicles_with_delay": 5, "multi_stop_delay_rise_s": 15,
 }
 READING = {"road_worse_without_demand": "capacity", "saturated_below_required": "capacity",
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
@@ -227,7 +230,10 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
     cyc = site["q3"]["components"]["cycle_length"].get("current")
     for label, r in rd.items():
         ms, mu = r.get("multi_stop"), r.get("multi_stop_usual")
-        if ms is None or ms < c["multi_stop_rate"] or r["probe_vehicles"] < c["multi_stop_min_vehicles"] \
+        cd, cu = r.get("control_delay"), r.get("delay_usual")
+        delay_rose = cd is not None and cu is not None and cd >= cu + c["multi_stop_delay_rise_s"]
+        need = c["multi_stop_min_vehicles_with_delay"] if delay_rose else c["multi_stop_min_vehicles"]
+        if ms is None or ms < c["multi_stop_rate"] or r["probe_vehicles"] < need \
                 or (mu is not None and ms < mu + c["multi_stop_rise"]):
             continue
         v = vols.get(label)
@@ -235,7 +241,8 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
         usual = f"usual {_f(100 * mu)}%" if mu is not None else "usual not known"
         delay = ""
         if r.get("control_delay") is not None and cyc:
-            delay = (f", with a mean control delay of {_f(r['control_delay'], 1)} s "
+            delay = (f", with a mean control delay of {_f(r['control_delay'], 1)} s"
+                     + (f" (usual {_f(cu, 1)} s)" if cu is not None else "") + " "
                      + ("longer than" if r["control_delay"] > cyc else "against")
                      + f" a cycle of {_f(cyc, 1)} s")
         vol = (f"; it carried more vehicles than usual ({_f(v['now'])} against {_f(v['usual'])} veh/30 min)" if more else

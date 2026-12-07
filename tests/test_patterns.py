@@ -215,7 +215,7 @@ class GreenFailureTests(unittest.TestCase):
         p = [x for x in ev["patterns"] if x["key"] == "green_failure"][0]
         self.assertEqual(p["reading"], "capacity")
         self.assertEqual(p["fact"], "On City Road [NE], 77% of 40 TomTom probe vehicles stopped more than once (usual "
-                                    "20%), with a mean control delay of 94.7 s against a cycle of 119.6 s; it carried "
+                                    "20%), with a mean control delay of 94.7 s (usual 40.0 s) against a cycle of 119.6 s; it carried "
                                     "no more vehicles than usual (646 against 640 veh/30 min): vehicles were not "
                                     "cleared in one green.")
         self.assertEqual(ev["readings"][0]["key"], "capacity")
@@ -225,6 +225,12 @@ class GreenFailureTests(unittest.TestCase):
         p = [x for x in ev["patterns"] if x["key"] == "green_failure"][0]
         self.assertEqual(p["reading"], "demand")
         self.assertIn("(usual not known)", p["fact"])
+
+    def test_five_vehicles_are_enough_when_the_delay_rose(self):
+        """3065 Chifley Drive [N], midday of 24 Nov 2026: 3 of 5 vehicles, delay 67.3 s against a usual 20.8 s."""
+        self.assertIn("green_failure", keys(self.ev(0.6, 0.0, vehicles=5)))          # delay 94.7 against 40.0
+        ev = self.ev(0.6, 0.0, vehicles=5)
+        self.assertIn("(usual 40.0 s)", ev["patterns"][0]["fact"])
 
     def test_not_on_few_vehicles_or_a_usual_state(self):
         self.assertNotIn("green_failure", keys(self.ev(0.667, None, vehicles=3)))

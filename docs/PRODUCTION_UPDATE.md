@@ -434,3 +434,10 @@ wrongly (the green share counts every phase serving the approach, so the red tim
 share of 0.2 or more was found on 58 of 309 approaches and goes with longer delays (median delay/cycle 0.36 against
 0.17). The usual multi-stop share is now read with the other TomTom usual values (`d002.USUAL`), and the LLM facts
 give it per approach. Phases 2-3 (lane DS and phase times of the strategic approaches) can confirm it.
+
+Follow-up (run of 7 Dec 2026 15:34, 10 sites, 24 Nov 2026, 8 Red reports): most TomTom approaches had 2-15 probe
+vehicles in 30 minutes, so 10 vehicles left out clear cases (4235 Buckley Street [SE] 3 of 5 vehicles against 4% usual,
+delay 57.1 s against 25.9 s; 3065 Chifley Drive [N]; 4816 Church Street [N]). Five vehicles are now enough when the
+control delay also rose by `multi_stop_delay_rise_s` (15 s); the fact gives the usual delay. 4562 (about half the
+vehicles stop twice every week) is not flagged: it is its usual state. The audit's by_site page gives why a chosen site
+was Grey, Detector Health or Normal, and details.jsonl lists the relations of each Red report.
