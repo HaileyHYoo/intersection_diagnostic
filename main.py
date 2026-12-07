@@ -13,6 +13,7 @@
     python main.py contract-report --site 1037       the SiteReport the production page receives (JSON + page view)
     python main.py audit-reports --end "AM peak=2026-11-10T08:30" ...   every Red/Amber report of several periods
     python main.py rank --end "AM peak=2026-11-10T08:30" ...   screening only and the ranking of Red / Amber sites
+    python main.py green-failure-scan --end "0800=2026-11-24T08:30" [--report]   delay longer than the cycle, network-wide
     python main.py bundle-report out/report_audit/<folder> [--amber]   the audit folder in one HTML file, to send
     python main.py examples [--run ID | --end ...]   example outputs per category (Markdown + HTML) for review
     python main.py queue-probe --site 719 --end 2026-11-02T15:30   which TomTom queue-archive request works
@@ -311,6 +312,25 @@ def cmd_audit_reports(args):
                              rescreen=args.rescreen, persistence=args.persistence, llm_diagnosis=args.llm_diagnosis,
                              only=args.only)
     print("Saved:", batch)
+    return 0
+
+
+def cmd_green_failure_scan(args):
+    """Every TomTom approach whose mean control delay is longer than the cycle, with the site's category; --report
+    also writes the audit reports of the sites found."""
+    from diagnostics.local import green_failure_scan as gfs, report_audit
+    svc = make_service(args)
+    periods = report_audit.parse_periods(args.end)
+    rows = gfs.scan(svc, periods, ratio=args.ratio, usual=not args.no_usual)
+    folder = gfs.save(rows, args.ratio, periods, args.out_dir)
+    print("Saved:", folder)
+    sites = sorted({r["site"] for r in rows}, key=lambda x: int(x) if x.isdigit() else x)
+    if args.report and sites:
+        print(f"Reports of the {len(sites)} sites found:")
+        batch = report_audit.run(svc, periods, folder, only=sites)
+        print("Saved:", batch)
+    elif sites:
+        print("Sites found:", " ".join(sites))
     return 0
 
 
@@ -726,6 +746,14 @@ def main(argv=None) -> int:
     p.add_argument("--sites", type=int, default=48)
     p.add_argument("--out-dir", default=str(ROOT / "out"))
     p.set_defaults(func=cmd_audit_reports)
+
+    p = sub.add_parser("green-failure-scan", help="TomTom approaches whose mean delay is longer than the cycle")
+    p.add_argument("--end", nargs="+", required=True, help='periods as "label=2026-11-24T08:30" (or just the end)')
+    p.add_argument("--ratio", type=float, default=1.0, help="delay / cycle at or above this (default 1.0)")
+    p.add_argument("--no-usual", action="store_true", help="skip the reference weeks (faster)")
+    p.add_argument("--report", action="store_true", help="also write the audit reports of the sites found")
+    p.add_argument("--out-dir", default="out")
+    p.set_defaults(func=cmd_green_failure_scan)
 
     p = sub.add_parser("bundle-report", help="one HTML file of a report-audit folder, to send on its own")
     p.add_argument("folder", help="the audit folder, e.g. out/report_audit/20261204_1537")
