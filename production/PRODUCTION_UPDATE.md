@@ -441,3 +441,10 @@ delay 57.1 s against 25.9 s; 3065 Chifley Drive [N]; 4816 Church Street [N]). Fi
 control delay also rose by `multi_stop_delay_rise_s` (15 s); the fact gives the usual delay. 4562 (about half the
 vehicles stop twice every week) is not flagged: it is its usual state. The audit's by_site page gives why a chosen site
 was Grey, Detector Health or Normal, and details.jsonl lists the relations of each Red report.
+
+Follow-up (run of 7 Dec 2026 15:56, same 10 sites): green failure was found where expected (4881 City Road [NE], 4816
+Church Street [N], 4235 Buckley Street [SE], 3065 Chifley Drive [N]) and the LLM used it ("vehicles uncleared in one
+green"). Fixes: a green failure reads as demand only when the approach's volume is above its normal range (4816: +5%
+within its range was read as demand); the code assessment given to the LLM carries each relation's check
+(`relation_checks`), and the LLM bases the check of a reading that rests on a relation on it (4881's checks named the
+detectors rather than whether the phases ran to their maximum).

@@ -71,7 +71,9 @@ Write plainly, as in a short engineering report (UK spelling, no field names or 
 - Reasoning: start with the evidence, not with the name of the reading or "X is most consistent" (the report prints
   the name). Each other reading: only why it is less likely, without its name.
 - Checks: only those that would confirm or rule out the reading (one to three), the first for the most likely
-  reading; each names the approach, phase or detector and the time, and what to review if confirmed.
+  reading; each names the approach, phase or detector and the time, and what to review if confirmed. The code
+  assessment's relation_checks are the checks for the "Relation:" facts: when your reading rests on a relation, base
+  its check on that one (shortened to the limit).
 - Cite facts as [E3] at the end of each sentence. Copy numbers from the facts; do not compute new ones.
 - Never state a cause as certain: no "caused", "because of", "due to", "proves"; write "is consistent with",
   "points to". A value outside its range is unusual, not a fault; never write fault, faulty, failure or malfunction.
@@ -198,7 +200,11 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
     table = ev.get("readings") or []
     code = {"most_likely": table[0]["key"] if table else None,
             "readings": [{"category": x["key"], "strength": x["strength"], "for": x["for"][:4], "against": x["against"][:2]}
-                         for x in table[:4]]}
+                         for x in table[:4]],
+            # the check written for each relation (7 Dec 2026: with green failure found, the LLM's checks named the
+            # detectors rather than whether the phases ran to their maximum)
+            "relation_checks": [{"relation": p["key"], "approach": p.get("approach"), "check": p["check"]}
+                                for p in (ev.get("patterns") or [])[:3]]}
     return numbered, code
 
 

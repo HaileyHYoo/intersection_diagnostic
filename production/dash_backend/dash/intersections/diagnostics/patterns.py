@@ -237,7 +237,9 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
                 or (mu is not None and ms < mu + c["multi_stop_rise"]):
             continue
         v = vols.get(label)
-        more = bool(v) and v["now"] > v["usual"] * (1 + c["volume_not_higher_pct"] / 100)
+        # more vehicles: above the approach's normal range (4816 Church Street [N], 24 Nov: +5% within its range was
+        # read as demand)
+        more = bool(v) and v["status"] == ABNORMAL and v["direction"] == "HIGH"
         usual = f"usual {_f(100 * mu)}%" if mu is not None else "usual not known"
         delay = ""
         if r.get("control_delay") is not None and cyc:
