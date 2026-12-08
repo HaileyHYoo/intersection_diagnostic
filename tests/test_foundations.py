@@ -220,6 +220,8 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual(school_day_class(date(2026, 9, 22)), "school holidays")
         self.assertEqual(school_day_class(date(2026, 11, 10)), "term")
         self.assertIsNone(school_day_class(date(2026, 11, 8)))                      # Sunday
+        self.assertEqual(school_day_class(date(2027, 2, 9)), "term")                 # 2027 added (8 Dec 2026)
+        self.assertEqual(school_day_class(date(2027, 1, 12)), "school holidays")
         rules = load_rules(overrides={"history": {"school_holidays": "match"}})
         p = timewin.period_at(date(2026, 11, 10), "08:00", rules)                  # term Tuesday
         used, skipped = timewin.reference_periods(p, rules)
