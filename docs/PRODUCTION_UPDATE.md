@@ -461,3 +461,12 @@ Follow-up (8 Dec 2026): `green_failure` also fires when an approach's mean TomTo
 control delay is at least that ratio of the cycle (site AvgCycle, else the subsystem's active cycle), with the usual
 delay, the probe vehicles, the site's category and why; `--report` writes the audit reports of the sites found.
 24 Nov 2026: 50 approaches at 08:00-08:30 and 89 at 17:00-17:30.
+
+## 23. Fix of 8 Dec 2026: the contract path diagnoses as service.diagnose
+
+`contract/core.run_diagnosis` (the path of the Dash callbacks) still ran D001 before D002 without the TomTom values,
+the link speed or the rules: the relations that use TomTom or the link speed never fired there and the LLM-led facts
+said "TomTom delay and queue: unavailable" while section 3 showed them. It now measures TomTom once, runs D002 first and
+gives D001 the TomTom values, the link speed (read once in `run_site_report`, or here when called directly), the rules
+and D002's evidence, as `service.diagnose` does. The local reviews used `service.diagnose`, so their reports are what
+the contract path now gives.

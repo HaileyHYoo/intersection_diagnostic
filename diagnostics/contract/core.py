@@ -119,10 +119,14 @@ def run_link_speed(evidence, period_model, source, settings: Settings | None = N
     """Supplementary TomTom incoming-link speed for one selected site (methodology, speed addition), as the
     contract's LinkSpeedReport. Display only: it never changes the screening result."""
     settings = settings or Settings()
+    return adapter.link_speed_report(_link_speed(evidence, period_model, source, settings), evidence.site_no, period_model)
+
+
+def _link_speed(evidence, period_model, source, settings: Settings) -> dict:
+    """link_speed.py's result for a site (also a fact of the Red diagnosis)."""
     period = adapter.period_from_model(period_model, settings.rules)
-    result = speed.link_speed(source, adapter.site_from_model(evidence), period, settings.schema, settings.region,
-                              settings.rules)
-    return adapter.link_speed_report(result, evidence.site_no, period_model)
+    return speed.link_speed(source, adapter.site_from_model(evidence), period, settings.schema, settings.region,
+                            settings.rules)
 
 
 def run_site_report(request, run, source, settings: Settings | None = None, llm=None, audit_store=None, archive=None):
@@ -143,9 +147,11 @@ def run_site_report(request, run, source, settings: Settings | None = None, llm=
     if evidence.category not in S.SELECTABLE_CATEGORIES:
         raise ValueError(f"Site {request.site_no} is {evidence.category.value}; only Amber and Red sites have a report.")
     period = run.result.period
+    raw_speed = None
     try:
-        link_speed = run_link_speed(evidence, period, source, settings) if speed.applies(
-            adapter.CATEGORY_BACK[evidence.category], settings.rules) else None
+        if speed.applies(adapter.CATEGORY_BACK[evidence.category], settings.rules):
+            raw_speed = _link_speed(evidence, period, source, settings)
+        link_speed = adapter.link_speed_report(raw_speed, evidence.site_no, period) if raw_speed is not None else None
     except Exception as exc:  # noqa: BLE001 - "None when the lookup failed" (contract)
         log.warning("Link speed for site %s not read: %s", request.site_no, exc)
         link_speed = None
@@ -159,7 +165,8 @@ def run_site_report(request, run, source, settings: Settings | None = None, llm=
             control=subsystems.context(evidence.site_no, lambda no: adapter.site_from_model(run.site(no))
                                        if run.site(no) is not None else None),
             recurrence=persistence.site_persistence(archive, run.result.region, evidence.site_no,
-                                                 adapter.period_from_model(period, settings.rules)))
+                                                 adapter.period_from_model(period, settings.rules)),
+            link_speed=raw_speed)
     tomtom = None
     if diagnosis is None and settings.rules["tomtom"].get("show_on_amber") and adapter.has_field(S.SiteReport, "tomtom"):
         tomtom = amber_tomtom(evidence, period, source, settings)
@@ -189,9 +196,13 @@ def amber_tomtom(evidence, period_model, source, settings: Settings):
 
 
 def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit_store=None, control: dict | None = None,
-                  recurrence: dict | None = None):
+                  recurrence: dict | None = None, link_speed: dict | None = None):
     """DiagnosisInput -> DiagnosisResult. control: the subsystem context from the same screening run
-    (subsystems.context); a direct DiagnosisInput call has no other sites, so only the membership is given."""
+    (subsystems.context); a direct DiagnosisInput call has no other sites, so only the membership is given.
+    link_speed: link_speed.py's result of the same click (read here when not given).
+
+    As service.diagnose (8 Dec 2026): TomTom is measured once, D002 runs first, and D001 gets the TomTom values and
+    the link speed for its relations and the LLM-led facts, the rules, and D002's evidence."""
     S = adapter.S
     if inp.evidence.category != S.SiteCategory.RED:
         raise ValueError(f"Site {inp.site.site_no} is {inp.evidence.category.value}; only Red sites are diagnosed.")
@@ -204,9 +215,19 @@ def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit
         control["status"] = subsystems.status_context(source, settings, site["site"], period)
         from .. import coordination
         control["coordination"] = coordination.safe_context(settings, subsystems.membership(site["site"]), period)
+    if link_speed is None:
+        try:
+            if speed.applies("red", settings.rules):
+                link_speed = speed.link_speed(source, site, period, settings.schema, settings.region, settings.rules)
+        except Exception as exc:  # noqa: BLE001 - supplementary
+            log.warning("Link speed for site %s not read: %s", site["site"], exc)
+    try:
+        measured = d002.measure(source, site, period, settings.rules)
+    except Exception:  # noqa: BLE001 - D002 reports the failure itself
+        measured = None
+    r2 = d002.run(source, site, period, settings.rules, llm, measured)
     r1 = d001.run(site, period.to_dict(), llm, safe_detail(source, settings, site, period), settings.schema, control,
-                  recurrence)
-    r2 = d002.run(source, site, period, settings.rules, llm)
+                  recurrence, {"tomtom": measured, "link_speed": link_speed}, settings.rules, (r2 or {}).get("evidence"))
     refs = {"D001": inp.q4_template, "D002": inp.q5_template}
     audit_ref = None
     if audit_store is not None:

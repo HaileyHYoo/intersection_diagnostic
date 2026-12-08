@@ -132,7 +132,16 @@ class LinkSpeedTests(unittest.TestCase):
                                            "Queensberry Street [W] (3 weeks with samples)")
         with tempfile.TemporaryDirectory() as d:
             arch = archive.LocalArchive(d)
-            red = core.run_site_report(request("4300"), run, source, s, archive=arch)
+            from unittest import mock
+            with mock.patch.object(core.d001, "run", wraps=core.d001.run) as d001_run:
+                red = core.run_site_report(request("4300"), run, source, s, archive=arch)
+            # 8 Dec 2026: the contract path gives D001 what service.diagnose gives it (TomTom measured once, the link
+            # speed, the rules, D002's evidence); before, its relations and LLM facts had no TomTom
+            args = d001_run.call_args.args
+            self.assertIsNotNone(args[7]["tomtom"])
+            self.assertTrue(args[7]["link_speed"]["available"])
+            self.assertIs(args[8], s.rules)
+            self.assertIsNotNone(args[9])
             self.assertEqual(red.diagnosis.q5.scats_comparison[0].agreement, S.ScatsAgreement.AGREE)
             self.assertEqual(arch.keys("site-reports/"), ["site-reports/AU-VIC-Melbourne/2026/10/27/0800_scr_4300.json"])
             amber_again = core.run_site_report(request("4309"), run, source, s, archive=arch)
