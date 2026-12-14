@@ -314,9 +314,10 @@ def differences(co: dict | None, rules: dict | None = None) -> dict:
                                    f"were as usual ({co['weeks']} weeks)")
     for ch in n["changes"]:
         if ch["what"] in ("marriage", "link plan", "subsystem plan"):
-            word = ({1: "married", 0: "divorced"}.get(ch["to"], f"marriage {ch['to']}") if ch["what"] == "marriage"
-                    else f"{ch['what']} changed from {ch['from']} to {ch['to']}")
-            out["changes"].append({"time": ch["time"], "text": f"the subsystem {word} at {ch['time']}"})
+            text = (f"the subsystem {({1: 'married', 0: 'divorced'}.get(ch['to'], 'changed marriage'))} at {ch['time']}"
+                    if ch["what"] == "marriage" else
+                    f"the {ch['what']} changed from {ch['from']} to {ch['to']} at {ch['time']}")
+            out["changes"].append({"time": ch["time"], "text": text})
     return out
 
 

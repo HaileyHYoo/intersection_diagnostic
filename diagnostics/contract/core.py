@@ -216,7 +216,9 @@ def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit
         from .. import coordination
         control["coordination"] = coordination.safe_context(settings, subsystems.membership(site["site"]), period)
         from .. import strategic
-        control["strategic"] = strategic.safe_context(settings, site["site"], subsystems.membership(site["site"]), period)
+        from .. import sa_mapping
+        control["strategic"] = strategic.safe_context(settings, site["site"], subsystems.membership(site["site"]), period,
+                                                      sa_mapping.labels(settings.rules, source, site))
     if link_speed is None:
         try:
             if speed.applies("red", settings.rules):

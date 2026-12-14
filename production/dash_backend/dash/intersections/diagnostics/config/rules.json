@@ -213,7 +213,8 @@
     "build_index_on_read": true,
     "minutes_before": 16,
     "minutes_after": 2,
-    "state_valid_minutes": 15
+    "state_valid_minutes": 15,
+    "sa_detector_file": ""
   },
   "coordination": {
     "note": "The subsystem's control state in the D001 report, from the subsystem_status files (coordination.py, 7 Dec 2026): marriage, link and subsystem plan, applied offset, nominal cycle, locked or fixed-time flags and operator-applied values. Shares are of the 30 minutes. min_coverage: the share of the period the files must cover. married_change: the change of the married share against usual that is reported. offset_change_s: the change of the applied offset against usual. locked_share: the share of the period a lock or fixed-time flag must hold. Supplementary only: the screening category does not use it.",

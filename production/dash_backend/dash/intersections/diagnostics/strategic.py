@@ -94,7 +94,7 @@ def summary(q: dict, site: str, region: str, subsystem: int, cfg: dict | None = 
             "cycle_set_share": round(sum(crl.values()) / n, 2), "controlled_by": controlled, "site_sas": sas, "split": split}
 
 
-def context(settings_obj, site: str, membership: dict | None, period) -> dict:
+def context(settings_obj, site: str, membership: dict | None, period, labels: dict | None = None) -> dict:
     rules = settings_obj.rules
     cfg = sf.config(rules)
     if not settings(rules)["enabled"]:
@@ -112,14 +112,21 @@ def context(settings_obj, site: str, membership: dict | None, period) -> dict:
                f"{q['missing']} of {q['files']} files not indexed" if q["missing"] else
                "the subsystem is not in the strategic_monitor files for this period")
         return {"available": False, "reason": why, "region": region, "subsystem": sub}
-    return {"available": True, "region": region, "subsystem": sub, "site": str(site), "now": now}
+    return {"available": True, "region": region, "subsystem": sub, "site": str(site), "now": now,
+            "labels": {str(k): v for k, v in (labels or {}).items()}}
 
 
-def safe_context(settings_obj, site: str, membership: dict | None, period) -> dict:
+def safe_context(settings_obj, site: str, membership: dict | None, period, labels: dict | None = None) -> dict:
     try:
-        return context(settings_obj, site, membership, period)
+        return context(settings_obj, site, membership, period, labels)
     except Exception as exc:  # noqa: BLE001 - supplementary only
         return {"available": False, "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
+def _name(st: dict, sa) -> str:
+    """"SA 109 (City Road [NE])" with the SA-to-approach mapping (sa_mapping.py), else "SA 109"."""
+    label = (st.get("labels") or {}).get(str(sa))
+    return f"SA {sa} ({label})" if label else f"SA {sa}"
 
 
 def _pct(x: float) -> str:
@@ -136,13 +143,15 @@ def sentence(st: dict | None) -> str | None:
              f"cycle mean {n['cycle_mean']:.0f} s"]
     if n["controlled_by"]:
         c = n["controlled_by"][0]
-        who = f"SA {c['sa']}" + (f" of site {c['site']}" if c.get("site") else "") + f" ({c['where']})"
+        who = (_name(st, c["sa"]) if c["where"] == "this site" else f"SA {c['sa']}") \
+            + (f" of site {c['site']}" if c.get("site") else "") + f" ({c['where']})"
         parts.append(f"the cycle was set by {who} in {_pct(c['share'])} of the reports")
     lead = {c["sa"] for c in n["controlled_by"][:1]}
-    shown = [s for s in n["site_sas"] if s["saturated_share"] > 0 or s["sa"] in lead][:3]
+    ranked = sorted(n["site_sas"], key=lambda s: (s["sa"] not in lead, -s["saturated_share"], -s["ds_max"]))
+    shown = [s for s in ranked if s["saturated_share"] > 0 or s["sa"] in lead][:3]
     for s in shown:
         ph = f", phases {''.join(s['phases'])}" if s["phases"] else ""
-        parts.append(f"this site's SA {s['sa']}{ph}: lane degree of saturation 100 or more in {_pct(s['saturated_share'])} "
+        parts.append(f"this site's {_name(st, s['sa'])}{ph}: lane degree of saturation 100 or more in {_pct(s['saturated_share'])} "
                      f"of its reports (highest {s['ds_max']})")
     rest = [s for s in n["site_sas"] if s not in shown]
     if rest:
@@ -151,8 +160,9 @@ def sentence(st: dict | None) -> str | None:
     if n["split"]:
         sp = ", ".join(f"{k} {v}%" for k, v in n["split"]["percent"].items())
         parts.append(f"split plan {sp} ({_pct(n['split']['share'])} of the reports)")
-    return ("Strategic monitor (strategic_monitor files; approach mapping not available, so by SA number): "
-            + "; ".join(parts) + ".")
+    head = ("Strategic monitor (strategic_monitor files): " if st.get("labels") else
+            "Strategic monitor (strategic_monitor files; approach mapping not available, so by SA number): ")
+    return head + "; ".join(parts) + "."
 
 
 def points(st: dict | None, rules: dict | None = None) -> dict:
@@ -168,7 +178,7 @@ def points(st: dict | None, rules: dict | None = None) -> dict:
                                     + (f" of site {top['site']}" if top.get("site") else "") + ", in a married subsystem")
     for s in n["site_sas"]:
         if s["reports"] and s["saturated_share"] >= c["saturated_share"]:
-            out["saturated_sas"].append(f"this site's SA {s['sa']}" + (f" (phases {''.join(s['phases'])})" if s["phases"] else "")
+            out["saturated_sas"].append(f"this site's {_name(st, s['sa'])}" + (f" (phases {''.join(s['phases'])})" if s["phases"] else "")
                                         + f" had a lane degree of saturation of 100 or more in {_pct(s['saturated_share'])} "
                                         "of its reports")
     return out

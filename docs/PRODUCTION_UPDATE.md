@@ -530,3 +530,12 @@ region (median about 70 s, p90 about 9 minutes).
 - New relation `cycle_set_elsewhere` (plan): an SA of a married subsystem set the cycle in at least half of the reports
   while the cycle length or Cycle Stability is outside its range.
 - `rules.json` "strategic": `enabled`, `min_reports` 10, `saturated_share` 0.5. Without the folder the report is as before.
+
+Follow-up (14 Dec 2026): `sa_mapping.py` holds the format of the coming SA mapping (per site: `SiteNo`, `DetectorCount`,
+`Detectors` [{`DetectorNo`, `StrategicApproachNo`}]); with the detector -> link relation already known, it gives each
+SA's link and so the report's approach name ("SA 109 (City Road [NE])"). File: `SCATS_SA_DETECTOR_FILE` or
+`scats_files.sa_detector_file`; the detector -> link relation comes from a source method or a schema graph query
+"detector_links" (site, detector, link_id). Without both, SAs stay named by number. To check with the first file:
+whether StrategicApproachNo is the region-wide SALKNo of strategic_monitor. Also: the site's SAs are listed with the
+most saturated first (4881 on 26 Nov: SA 226 at 100% was left out of the first three), and a plan change inside the
+period reads "the subsystem plan changed from 2 to 1 at 08:01".
