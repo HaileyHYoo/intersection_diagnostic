@@ -237,9 +237,7 @@ def sentence(co: dict | None) -> str | None:
                      + (f" (usual {rng(u['nominal_min'], u['nominal_max'])})" if u and u.get("nominal_min") is not None else ""))
     flags = [f"{k} locked for {_mins(v)}" for k, v in n["locked"].items() if v]
     flags += [f"{k} on fixed time for {_mins(v)}" for k, v in n["fixed"].items() if v]
-    flags += [f"an operator applied the {m['what']} ({m['value']}{m['unit']}"
-              + _duration(m) + ") "
-              + (f"from {m['from']}" if m.get("from") else "from before the period") for m in n["manual"]]
+    flags += [_applied(m, brackets=True) for m in n["manual"]]
     parts.append("; ".join(flags) if flags else "no locked, fixed-time or operator-applied values")
     text = f"Coordination (subsystem_status files): {name}: " + "; ".join(parts) + "."
     ch = [c for c in n["changes"] if c["what"] != "applied offset"]
@@ -252,12 +250,29 @@ def sentence(co: dict | None) -> str | None:
     return text
 
 
+# UserApplied* values of 249 and 252 are command codes, not values (profile of 26 Nov 2026: they make up nearly all
+# non-zero values, link plans run 1-4, and each comes with the matching LockTrimFlags flag and, mostly, a duration of
+# -1 or 86400 s); the other values (a cycle of 23, 37 or 67 s, an offset of 35 s) are applied values.
+COMMAND_CODES = (249, 252)
+
+
 def _duration(m: dict, lead: str = ", ") -> str:
-    """The applied value's duration: a negative one (seen: -1) is read as no end time."""
-    d = m.get("duration_min")
+    """The duration of an applied value, in seconds in the files (86400, 7200, 600 ...); -1 is no end time."""
+    d = m.get("duration_min")              # (the key name predates the profile: the value is in seconds)
     if not d:
         return ""
-    return f"{lead}with no end time" if d < 0 else f"{lead}for {d} min"
+    if d < 0:
+        return f"{lead}with no end time"
+    return f"{lead}for {d / 3600:g} h" if d >= 3600 else f"{lead}for {round(d / 60)} min"
+
+
+def _applied(m: dict, brackets: bool = False) -> str:
+    when = f"from {m['from']}" if m.get("from") else "from before the period"
+    if m["value"] in COMMAND_CODES:
+        return f"an operator command on the {m['what']} (code {m['value']}{_duration(m)}) {when}"
+    if brackets:
+        return f"an operator applied the {m['what']} ({m['value']}{m['unit']}{_duration(m)}) {when}"
+    return f"an operator applied the {m['what']} ({m['value']}{m['unit']}) {when}{_duration(m, lead=' ')}"
 
 
 def _and_or(xs: list, unit: str = "") -> str:
@@ -274,14 +289,14 @@ def differences(co: dict | None, rules: dict | None = None) -> dict:
     c = settings(rules)
     n, u = co["now"], co.get("usual") or {}
     for m in n["manual"]:
-        out["manual"].append(f"an operator applied the {m['what']} ({m['value']}{m['unit']}) "
-                             + (f"from {m['from']}" if m.get("from") else "from before the period")
-                             + _duration(m, lead=" "))
+        out["manual"].append(_applied(m))
+    # a lock flag is a standing setting at many subsystems (26 Nov 2026: link plan locked in 2.5% of records, against
+    # 0.02% with an operator command): it is a difference only against usual weeks
     for k, v in n["locked"].items():
-        if v >= c["locked_share"] and not (u and u["locked_weeks"] * 2 > co["weeks"]):
+        if u and v >= c["locked_share"] and not u["locked_weeks"] * 2 > co["weeks"]:
             out["held"].append(f"the {k} was locked for {_mins(v)}")
     for k, v in n["fixed"].items():
-        if v >= c["locked_share"] and not (u and u["fixed_weeks"] * 2 > co["weeks"]):
+        if u and v >= c["locked_share"] and not u["fixed_weeks"] * 2 > co["weeks"]:
             out["held"].append(f"the {k} ran on fixed time for {_mins(v)}")
     if u:
         if abs(n["married"] - u["married"]) >= c["married_change"]:

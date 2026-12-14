@@ -119,7 +119,7 @@ class SummaryTests(Base):
         write_day(self.root, date(2026, 11, 26),
                   lambda t: {"link_plan": 1 if t < datetime(2026, 11, 26, 8, 15) else 3,
                              "ua_cl": 120 if t >= datetime(2026, 11, 26, 8, 5) else 0,
-                             "ua_cl_dur": 30 if t >= datetime(2026, 11, 26, 8, 5) else 0})
+                             "ua_cl_dur": 1800 if t >= datetime(2026, 11, 26, 8, 5) else 0})
         c = co.context(self.settings, self.member, self.period)
         self.assertTrue(c["available"])
         n = c["now"]
@@ -168,12 +168,24 @@ class Ca2Tests(Base):
         self.assertEqual(c["now"]["changes"], [])
         self.assertIn("nominal cycle 75-100 s", co.sentence(c))
 
-    def test_negative_duration_is_no_end_time(self):
-        write_day(self.root, date(2026, 11, 26), lambda t: {"ua_cl": 249, "ua_cl_dur": -1})
+    def test_a_lock_is_a_difference_only_against_usual_weeks(self):
+        """A link plan lock is a standing setting at many subsystems (2.5% of records on 26 Nov 2026)."""
+        day = date(2026, 11, 26)
+        write_day(self.root, day, lambda t: {"cl_lock": 1})
         c = co.context(self.settings, self.member, self.period)
-        self.assertIn("(249 s, with no end time) from before the period", co.sentence(c))
+        self.assertIn("cycle length locked for 30 of 30 minutes", co.sentence(c))
+        self.assertEqual(co.differences(c, self.rules)["held"], [])                  # no usual weeks
+        for weeks in (1, 2):
+            write_day(self.root, day - timedelta(weeks=weeks), lambda t: {})
+        c = co.context(self.settings, self.member, self.period)
+        self.assertEqual(co.differences(c, self.rules)["held"], ["the cycle length was locked for 30 of 30 minutes"])
+
+    def test_negative_duration_is_no_end_time(self):
+        write_day(self.root, date(2026, 11, 26), lambda t: {"ua_cl": 249, "ua_cl_dur": -1})   # code 249: a command
+        c = co.context(self.settings, self.member, self.period)
+        self.assertIn("an operator command on the cycle length (code 249, with no end time) from before the period", co.sentence(c))
         self.assertEqual(co.differences(c)["manual"],
-                         ["an operator applied the cycle length (249 s) from before the period with no end time"])
+                         ["an operator command on the cycle length (code 249, with no end time) from before the period"])
 
 
 class DiagnosisTests(Base):
@@ -183,14 +195,14 @@ class DiagnosisTests(Base):
                     cycle=measure(120.0, 90.0, 86.0, 94.0, "ABNORMAL", "HIGH"))
 
     def test_operator_applied_value_is_a_plan_relation_with_its_own_check(self):
-        write_day(self.root, date(2026, 11, 26), lambda t: {"ua_cl": 120, "ua_cl_dur": 60})
+        write_day(self.root, date(2026, 11, 26), lambda t: {"ua_cl": 120, "ua_cl_dur": 3600})
         ctx = control("4449", 80, 80, 40)
         ctx["status"]["now"]["ds_max"] = 95
         ctx["coordination"] = co.context(self.settings, self.member, self.period)
         ev = d001.evidence(self.red(), {"local": "p"}, control=ctx, rules=self.rules)
         p = [x for x in ev["patterns"] if x["key"] == "operator_applied"][0]
         self.assertEqual(p["reading"], "plan")
-        self.assertTrue(p["fact"].startswith("An operator applied the cycle length (120 s) from before the period for 60 min"))
+        self.assertTrue(p["fact"].startswith("An operator applied the cycle length (120 s) from before the period for 1 h"))
         self.assertTrue(p["fact"].endswith("the subsystem ran on a value set by an operator."))
         self.assertTrue(p["check"].startswith("Confirm in the SCATS operator log who applied the cycle length and why"))
         self.assertEqual(ev["readings"][0]["key"], "plan")

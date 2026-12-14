@@ -12,7 +12,7 @@
     "contract/adapter.py": "81c83b4917e843c492b0434c9cf1e4a0b8c501b2806365ac2bca609a2770efac",
     "contract/core.py": "4b50608348d82a9c651c9be7de0edb52632896ff937f10e174da93e36d0d154a",
     "contract/intersections_diagnostics_schemas.py": "0d8973002db1b9347939a98630c7d3a37c082c49c6b7daafb12fa2023a510fd6",
-    "coordination.py": "06ac9c641984387520755dbd922942921b3960b3b7d24a771924dc88bc24221e",
+    "coordination.py": "f6b33019e7545b4e10af93ba503354ff35693e6f294d94a1c61b5f7c8d2fb62d",
     "data/site_subsystem_map.json": "766f89470f77661fe004218d9d3ec625af0b9ecec8b7e9c575d09769ee4b4e07",
     "data/tomtom_neo4j_links_AU-VIC-Melbourne_final.json": "2460761ebf2f5adea51aa3260de37efebb388c10116093e140d6c8ad1a3c883b",
     "detail.py": "8be4bc7e794fba4aa0048a3a120c3e5e657fbeefb30995e239020bfd2fb1cac7",

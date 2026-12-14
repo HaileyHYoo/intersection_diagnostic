@@ -470,3 +470,18 @@ said "TomTom delay and queue: unavailable" while section 3 showed them. It now m
 gives D001 the TomTom values, the link speed (read once in `run_site_report`, or here when called directly), the rules
 and D002's evidence, as `service.diagnose` does. The local reviews used `service.diagnose`, so their reports are what
 the contract path now gives.
+
+Follow-up (14 Dec 2026, `scats-profile` of subsystem_status on 26 Nov 2026, every 5th file, 1.24 million records):
+- Record times are local and 0-69 s before the file name; LinkPlanOffset runs -128 to 125 (seconds, signed).
+- "Applied offset" needs the marriage: 145 thousand records have LinkPlanSite and a non-zero offset without being married
+  (against 209 thousand married).
+- UserApplied* values are almost only 249 and 252, which match the LockTrimFlags flags one to one (link plan 268 = 268,
+  subsystem plan 66 = 66): they are command codes, written "an operator command on the link plan (code 252 ...)"; other
+  values (a cycle of 23, 37 or 67 s, an offset of 35 s) are applied values. Durations and remaining times are seconds
+  (86400 = 24 h, -1 = no end time) and count down by 60 every minute.
+- Lock flags are frequent standing settings (link plan locked in 2.5% of records, marriage in 1.2%): a lock is now a
+  difference ("control_held") only against usual weeks; without them it is stated, not used as a relation.
+- No fixed-time flag or fixed-time plan was set on the day; OffsetType is always 0.
+- MarriageCounter counts the consecutive votes to marry (a subsystem marries at 2 and divorces as soon as the vote drops);
+  FallbackTime (0.6% of records, about 1,700-1,800 s, region-wide bursts) and OffsetTypeFlag stay unused until their
+  meaning is confirmed.
