@@ -28,7 +28,7 @@ from .baseline import BaselineBuilder
 from .report import assemble
 from .settings import Settings, config_snapshot
 from .store import SQLiteStore
-from . import coordination, persistence, subsystems
+from . import coordination, persistence, strategic, subsystems
 from .detail import safe_detail
 from .templates import d001, d002
 from .timewin import Period, latest_period, period_ending, reference_text, to_utc
@@ -226,6 +226,7 @@ class DiagnosticsService:
         if control:
             control["status"] = subsystems.status_context(self.source, self.settings, s["site"], period)
             control["coordination"] = coordination.safe_context(self.settings, subsystems.membership(s["site"]), period)
+            control["strategic"] = strategic.safe_context(self.settings, s["site"], subsystems.membership(s["site"]), period)
         hist = (persistence.site_persistence(self.archive, self.settings.region, s["site"], period)
                 if "D001" in templates else None)
         link_speed = self._link_speed(run, s)

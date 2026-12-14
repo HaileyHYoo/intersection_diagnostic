@@ -61,6 +61,9 @@ How to judge:
   cycle), the link plan, the applied offset in seconds from a site of the neighbouring subsystem, and any locked,
   fixed-time or operator-applied value, with the usual state when known. An operator-applied value, a locked setting
   or a coordination unlike the usual one points to plan; coordination as usual makes a coordination change unlikely.
+- A "Strategic monitor:" fact is what SCATS measured at its strategic approaches (SA): which SA set the subsystem's
+  cycle, how saturated this site's SAs were (lane DS 100 or more means the lane ran at or over capacity), and the split
+  plan in percent per phase. SAs are named by number: which approach an SA is on is not known.
 - An active cycle below the required cycle means saturation asked for more cycle than it got (at its maximum, or held
   down). An active cycle above the required cycle means the cycle was held longer than saturation needed (a plan,
   coordination or a minimum), not that the site was at capacity.
@@ -156,6 +159,12 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
     co = (ctx or {}).get("coordination")
     if co and co.get("available"):
         add(coordination.sentence(co))
+    from .. import strategic
+    sm = (ctx or {}).get("strategic")
+    if sm and sm.get("available"):
+        add(strategic.sentence(sm))
+        for t in strategic.points(sm)["saturated_sas"]:
+            add(f"Strategic approach: {t[0].upper() + t[1:]}.")
     from ..persistence import sentence as history
     if history(ev.get("persistence")):
         add(history(ev.get("persistence")))

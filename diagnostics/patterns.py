@@ -52,8 +52,8 @@ READING = {"road_worse_without_demand": "capacity", "saturated_below_required": 
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
            "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data",
            "phase_not_run": "other_phases", "operator_applied": "plan", "control_held": "plan",
-           "coordination_not_usual": "plan", "coordination_switched": "plan", "green_failure": "capacity"}
-COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched")
+           "coordination_not_usual": "plan", "coordination_switched": "plan", "green_failure": "capacity", "cycle_set_elsewhere": "plan"}
+COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched", "cycle_set_elsewhere")
 
 
 def settings(rules: dict | None) -> dict:
@@ -374,6 +374,14 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             f"Compare the subsystem's marriage, link plan and offset for {window} with the usual weekday in SCATS "
             "History; if the difference recurs, review the link plan selection and the offsets"
             + (f" with the neighbouring subsystem of site {link}." if link else " with the neighbouring subsystems."))
+    # ---- control: the cycle set by an SA of a married subsystem (strategic_monitor files, 14 Dec 2026)
+    from . import strategic as sm_mod
+    elsewhere = sm_mod.points(ctx.get("strategic"), rules)["partner_set_cycle"]
+    if elsewhere and (cl["status"] == ABNORMAL or site["q3"]["components"]["cycle_stability"]["status"] == ABNORMAL):
+        add("cycle_set_elsewhere", None,
+            f"{elsewhere[0].upper() + elsewhere[1:]}: the cycle followed demand elsewhere, not at this site.",
+            f"Check in SCATS History for {window} why the married subsystem's SA set the common cycle and whether the "
+            "marriage suits this site at this time; if it recurs, review the marriage and the subsystem's cycle limits.")
     cs = site["q3"]["components"]["cycle_stability"]
     if diff["changes"] and (cl["status"] == ABNORMAL or cs["status"] == ABNORMAL):
         what = (f"the cycle was {_f(cl['current'], 1)} s against a usual {_f(cl['usual'], 1)} s"

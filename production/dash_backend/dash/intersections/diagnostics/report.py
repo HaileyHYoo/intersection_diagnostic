@@ -171,6 +171,10 @@ def assemble(site: dict, period: dict, d001: dict, d002: dict | None, link_speed
     co = coordination_sentence(((d001.get("evidence") or {}).get("control") or {}).get("coordination"))
     if co:
         notes = notes + [co]
+    from .strategic import sentence as strategic_sentence            # strategic_monitor files (14 Dec 2026)
+    sm = strategic_sentence(((d001.get("evidence") or {}).get("control") or {}).get("strategic"))
+    if sm:
+        notes = notes + [sm]
     sections = [
         {"title": "1. Diagnosis", "text": a1["diagnosis"], "producer": "D001",
          **({"bullets": ["Note: " + d001["method_note"]]} if d001.get("method_note") else {})},

@@ -369,12 +369,201 @@ def segments(cfg: dict, region: int, subsystem: int, start_utc: datetime, end_ut
 if __name__ == "__main__":         # production: python -m <package>.scats_files --date 2026-11-26 [--to 2026-11-30]
     import argparse
     from .settings import load_rules
-    ap = argparse.ArgumentParser(description="Build the condensed subsystem_status index of whole days.")
+    ap = argparse.ArgumentParser(description="Build the condensed subsystem_status and strategic_monitor indexes of whole days.")
     ap.add_argument("--date", required=True)
     ap.add_argument("--to", default=None)
     a = ap.parse_args()
     cfg = config(load_rules())
     d, last = date.fromisoformat(a.date), date.fromisoformat(a.to or a.date)
     while d <= last:
-        print(build(cfg, d), "->", index_file(cfg, d))
+        if available(cfg, "subsystem_status"):
+            print(build(cfg, d), "->", index_file(cfg, d))
+        if available(cfg, "strategic_monitor"):
+            print(sm_build(cfg, d), "->", sm_index_file(cfg, d))
         d += timedelta(days=1)
+
+
+# ------------------------------------------------------------------ the condensed index of strategic_monitor (14 Dec 2026)
+# A file lists, per subsystem, a Header, its SA and LK records, a SplitPlan and an End. Headers are stamped to the minute
+# and reach the files up to about 14 minutes late, so a quarter-hour is read from the files up to 15 minutes after it.
+# Each built chunk of files adds per-quarter-hour totals (headers, per SA, per split plan); totals of the same
+# quarter-hour from two chunks add up (a subsystem's minute is in one file only).
+SM_VERSION = 1
+LATE_MINUTES = 15
+
+
+def sm_index_file(cfg: dict, day: date) -> Path:
+    return Path(cfg["index_dir"]) / f"strategic_monitor_{day.isoformat()}.v{SM_VERSION}.sqlite"
+
+
+def _sm_connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=60)
+    con.executescript(
+        "CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, records INTEGER, error TEXT);"
+        "CREATE TABLE IF NOT EXISTS hdr (region TEXT, subsystem INTEGER, q INTEGER, n INTEGER, ds_sum INTEGER, "
+        "ds_max INTEGER, cycle_sum INTEGER, married INTEGER, crl TEXT);"
+        "CREATE TABLE IF NOT EXISTS sa (region TEXT, subsystem INTEGER, q INTEGER, site INTEGER, sa INTEGER, n INTEGER, "
+        "ds_max INTEGER, ds100 INTEGER, ds_sum INTEGER, pt_sum INTEGER, pt_n INTEGER, phases TEXT, contributes TEXT);"
+        "CREATE TABLE IF NOT EXISTS split (region TEXT, subsystem INTEGER, q INTEGER, plan TEXT, n INTEGER);"
+        "CREATE INDEX IF NOT EXISTS hdr_key ON hdr (region, subsystem, q);"
+        "CREATE INDEX IF NOT EXISTS sa_key ON sa (region, subsystem, q);"
+        "CREATE INDEX IF NOT EXISTS sa_site ON sa (site, q);"
+        "CREATE INDEX IF NOT EXISTS split_key ON split (region, subsystem, q);")
+    return con
+
+
+def split_percent(t: list) -> list[int] | None:
+    """SplitPlan.TimeForPhases as phase shares in percent: the first value carries a flag (128) and the first phase's
+    share (profile of 26 Nov 2026: 90% of split plans sum to 98-104)."""
+    if not t or len(t) < 2:
+        return None
+    vals = [int(t[0]) & 127] + [int(x) for x in t[1:]]
+    return vals if 95 <= sum(vals) <= 105 else None
+
+
+def _sm_condense(paths: list[Path], zone: ZoneInfo):
+    from collections import Counter, defaultdict
+    hdr = defaultdict(lambda: {"n": 0, "ds_sum": 0, "ds_max": 0, "cycle_sum": 0, "married": 0, "crl": Counter()})
+    sa = defaultdict(lambda: {"n": 0, "ds_max": 0, "ds100": 0, "ds_sum": 0, "pt_sum": 0, "pt_n": 0, "phases": set(),
+                              "contributes": Counter()})
+    split = Counter()
+    seen, done = set(), {}
+
+    def flush(block):
+        h = block["h"]
+        try:
+            t = datetime.fromisoformat(str(h["DateTime"])).replace(tzinfo=zone)
+        except (KeyError, ValueError):
+            return
+        region, sub = str(h.get("Region")), _get(h, ("SubSystem",), int)
+        if (region, sub, t) in seen:
+            return
+        seen.add((region, sub, t))
+        q = int(t.timestamp()) // 900 * 900
+        e = hdr[(region, sub, q)]
+        ds = _get(h, ("DS",), int)
+        e["n"] += 1
+        e["ds_sum"] += ds
+        e["ds_max"] = max(e["ds_max"], ds)
+        e["cycle_sum"] += _get(h, ("ActualCycleTime",), int)
+        e["married"] += _get(h, ("Married",), int)
+        if _get(h, ("SACrlCycleTime",), int):
+            e["crl"][_get(h, ("SACrlCycleTime",), int)] += 1
+        for r in block["sa"]:
+            k = (region, sub, q, _get(r, ("SiteNo",), int), _get(r, ("SALKNo",), int))
+            s = sa[k]
+            lanes = [(_get(l, ("DS",), int)) for l in r.get("LaneData") or [] if isinstance(l, dict)]
+            top = max(lanes) if lanes else 0
+            s["n"] += 1
+            s["ds_max"] = max(s["ds_max"], top)
+            s["ds100"] += int(top >= 100)
+            s["ds_sum"] += top
+            pt = _get(r, ("PhaseTime",), int)
+            if pt:
+                s["pt_sum"] += pt
+                s["pt_n"] += 1
+            s["phases"].update(str(p) for p in r.get("Phases") or [])
+            s["contributes"][str(r.get("SAContributes") or "")] += 1
+        for r in block["sp"]:
+            pc = split_percent(r.get("TimeForPhases") or [])
+            if pc:
+                split[(region, sub, q, json.dumps(pc))] += 1
+
+    for p in paths:
+        try:
+            recs = load(p)
+        except Exception as exc:  # noqa: BLE001
+            done[p.name] = (0, f"{type(exc).__name__}: {str(exc)[:120]}")
+            continue
+        block = None
+        for r in recs:
+            if not isinstance(r, dict):
+                continue
+            typ = r.get("Type")
+            if typ == "Header":
+                if block:
+                    flush(block)
+                block = {"h": r, "sa": [], "sp": []}
+            elif block is not None and typ == "SALK" and r.get("SubType") == "SA":
+                block["sa"].append(r)
+            elif block is not None and typ == "SplitPlan":
+                block["sp"].append(r)
+            elif block is not None and typ == "End":
+                flush(block)
+                block = None
+        if block:
+            flush(block)
+        done[p.name] = (len(recs), None)
+    rows_h = [(k[0], k[1], k[2], v["n"], v["ds_sum"], v["ds_max"], v["cycle_sum"], v["married"], json.dumps(v["crl"]))
+              for k, v in hdr.items()]
+    rows_s = [(*k, v["n"], v["ds_max"], v["ds100"], v["ds_sum"], v["pt_sum"], v["pt_n"], ",".join(sorted(v["phases"])),
+               json.dumps(v["contributes"])) for k, v in sa.items()]
+    rows_p = [(*k, n) for k, n in split.items()]
+    return rows_h, rows_s, rows_p, done
+
+
+def sm_build(cfg: dict, day: date, files: list[tuple[datetime, Path]] | None = None, progress=None) -> dict:
+    """Index the strategic_monitor files of one day folder that are not indexed yet."""
+    files = files_of_day(cfg, "strategic_monitor", day) if files is None else files
+    if not files:
+        return {"day": day.isoformat(), "files": 0, "indexed": 0}
+    zone = ZoneInfo(cfg["timestamp_zone"])
+    con = _sm_connect(sm_index_file(cfg, day))
+    try:
+        have = {r[0] for r in con.execute("SELECT name FROM files")}
+        todo = [p for _, p in files if p.name not in have]
+        step = 30
+        for i in range(0, len(todo), step):
+            h, s, sp, done = _sm_condense(todo[i:i + step], zone)
+            with con:
+                con.executemany("INSERT INTO hdr VALUES (?,?,?,?,?,?,?,?,?)", h)
+                con.executemany("INSERT INTO sa VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", s)
+                con.executemany("INSERT INTO split VALUES (?,?,?,?,?)", sp)
+                con.executemany("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", [(k, v[0], v[1]) for k, v in done.items()])
+            if progress:
+                progress(min(i + step, len(todo)), len(todo))
+        return {"day": day.isoformat(), "files": len(files), "indexed": len(todo)}
+    finally:
+        con.close()
+
+
+def sm_quarters(cfg: dict, region: str, subsystem: int, start_utc: datetime, end_utc: datetime,
+                build_missing: bool | None = None) -> dict:
+    """{"files", "missing", "hdr": [...], "sa": [...], "split": [...]} of one subsystem for the quarter-hours of a
+    period (the files from the period's start to LATE_MINUTES after its end)."""
+    zone = ZoneInfo(cfg["timestamp_zone"])
+    a = start_utc.astimezone(zone).replace(tzinfo=None)
+    b = end_utc.astimezone(zone).replace(tzinfo=None) + timedelta(minutes=LATE_MINUTES)
+    files = files_between(cfg, "strategic_monitor", a, b)
+    out = {"files": len(files), "missing": 0, "hdr": [], "sa": [], "split": []}
+    if not files:
+        return out
+    build_missing = cfg["build_index_on_read"] if build_missing is None else build_missing
+    by_day: dict[date, list] = {}
+    for t, p in files:
+        by_day.setdefault(t.date(), []).append((t, p))
+    lo, hi = int(start_utc.timestamp()), int(end_utc.timestamp())
+    for day, fs in sorted(by_day.items()):
+        if build_missing:
+            sm_build(cfg, day, fs)
+        path = sm_index_file(cfg, day)
+        if not path.exists():
+            out["missing"] += len(fs)
+            continue
+        con = _sm_connect(path)
+        try:
+            have = {r[0] for r in con.execute("SELECT name FROM files")}
+            out["missing"] += sum(p.name not in have for _, p in fs)
+            key = (region, subsystem, lo, hi)
+            cols = ("q", "n", "ds_sum", "ds_max", "cycle_sum", "married", "crl")
+            out["hdr"] += [dict(zip(cols, r)) for r in con.execute(
+                f"SELECT {', '.join(cols)} FROM hdr WHERE region=? AND subsystem=? AND q>=? AND q<?", key)]
+            cols = ("q", "site", "sa", "n", "ds_max", "ds100", "ds_sum", "pt_sum", "pt_n", "phases", "contributes")
+            out["sa"] += [dict(zip(cols, r)) for r in con.execute(
+                f"SELECT {', '.join(cols)} FROM sa WHERE region=? AND subsystem=? AND q>=? AND q<?", key)]
+            out["split"] += [{"q": r[0], "plan": json.loads(r[1]), "n": r[2]} for r in con.execute(
+                "SELECT q, plan, n FROM split WHERE region=? AND subsystem=? AND q>=? AND q<?", key)]
+        finally:
+            con.close()
+    return out

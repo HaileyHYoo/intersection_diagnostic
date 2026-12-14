@@ -471,6 +471,14 @@ def detail_items(ev: dict) -> list[S.EvidenceItem]:
                                                 "offset_s": _f((c.get("offset") or {}).get("value")),
                                                 "link_plan": _f(c["link_plan"]), "nominal_cycle_max_s": _f(c.get("nominal_max")),
                                                 "usual_married_share": _f((co.get("usual") or {}).get("married"))}))
+        sm = ctx.get("strategic")
+        if sm and sm.get("available"):
+            from .. import strategic
+            n = sm["now"]
+            top = (n["controlled_by"] or [{}])[0]
+            items.append(S.EvidenceItem(statement=strategic.sentence(sm), source="Control", metric="strategic_monitor",
+                                        values={"ds_mean": _f(n["ds_mean"]), "cycle_mean_s": _f(n["cycle_mean"]),
+                                                "cycle_set_by_sa": _f(top.get("sa")), "cycle_set_share": _f(top.get("share"))}))
     return items
 
 

@@ -223,5 +223,11 @@
     "offset_change_s": 5,
     "locked_share": 0.5
   },
+  "strategic": {
+    "note": "What SCATS measured at the strategic approaches of the site's subsystem, from the strategic_monitor files (strategic.py, 14 Dec 2026): the SA that set the cycle, this site's SAs' lane saturation, the split plan in percent. SAs are named by number until the SA-to-approach mapping is available. min_reports: the subsystem headers needed in the period. saturated_share: the share of an SA's reports with a lane DS of 100 or more stated as a fact. Supplementary only: the screening category does not use it.",
+    "enabled": true,
+    "min_reports": 10,
+    "saturated_share": 0.5
+  },
   "production_switches": "Switches on in production: all (tools/build_production.py; methodology owner, 23 Nov 2026). The source rules.json keeps them off."
 }

@@ -528,18 +528,21 @@ def cmd_scats_index(args):
     from diagnostics import scats_files as sf
     from diagnostics.settings import Settings
     cfg = sf.config(Settings().rules)
-    if not sf.available(cfg, "subsystem_status"):
-        raise SystemExit("No subsystem_status folder: set SCATS_SUBSYSTEM_STATUS_DIR or rules.json "
-                         "scats_files.subsystem_status_dir.")
+    if not sf.available(cfg, "subsystem_status") and not sf.available(cfg, "strategic_monitor"):
+        raise SystemExit("No SCATS folder: set SCATS_SUBSYSTEM_STATUS_DIR / SCATS_STRATEGIC_MONITOR_DIR or rules.json "
+                         "scats_files.")
     day, last = date.fromisoformat(args.date), date.fromisoformat(args.to or args.date)
     while day <= last:
-        print(day, sf.build(cfg, day, progress=_progress(str(day))), "->", sf.index_file(cfg, day))
+        if sf.available(cfg, "subsystem_status"):
+            print(day, sf.build(cfg, day, progress=_progress(str(day))), "->", sf.index_file(cfg, day))
+        if sf.available(cfg, "strategic_monitor"):
+            print(day, sf.sm_build(cfg, day, progress=_progress(f"{day} strategic")), "->", sf.sm_index_file(cfg, day))
         day += timedelta(days=1)
 
 
 def cmd_coordination_check(args):
     """The control state of a site's subsystem in a period and its reference weeks, from the subsystem_status files."""
-    from diagnostics import coordination, subsystems
+    from diagnostics import coordination, strategic, subsystems
     from diagnostics.settings import Settings
     from diagnostics.timewin import period_ending
     settings = Settings()
@@ -548,6 +551,10 @@ def cmd_coordination_check(args):
         co = coordination.safe_context(settings, subsystems.membership(site), period)
         print(f"Site {site}, {period.label()}")
         print("  " + (coordination.sentence(co) or "not in a subsystem"))
+        sm = strategic.safe_context(settings, site, subsystems.membership(site), period)
+        print("  " + (strategic.sentence(sm) or "strategic_monitor: not set up"))
+        for t in strategic.points(sm, settings.rules)["saturated_sas"]:
+            print("  saturated: " + t)
         d = coordination.differences(co, settings.rules)
         for k, v in d.items():
             if v:

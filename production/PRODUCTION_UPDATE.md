@@ -507,3 +507,26 @@ Follow-up (14 Dec 2026, `scats-profile` of strategic_monitor on 26 Nov 2026, eve
   header time, not the file name.
 - An SA record sometimes lists its phases (11% of SA records), which helps the SA-to-approach mapping.
 The profile now writes these checks ("Checks across a subsystem's records").
+
+## 24. Update of 14 Dec 2026: strategic_monitor in the Red diagnosis (phase 2, before the SA mapping)
+
+Full-day profile of 26 Nov 2026 (every 30th file, 178 thousand headers): the SA that set the cycle (SACrlCycleTime) is
+among the subsystem's own SAs in 72% of the headers that name one, and the header DS is that SA's highest lane DS in
+97% of those; the other 28% are SAs of a married subsystem. Split plans are percent per phase (90% sum to 98-104).
+Lanes: 2.3% at DS 100 or more; no lane with a DS and no count. Headers reach the files up to 14 minutes late in every
+region (median about 70 s, p90 about 9 minutes).
+
+- `scats_files.py`: a second daily index (`strategic_monitor_<date>.v1.sqlite`) of quarter-hour totals per subsystem
+  (headers: DS, cycle, marriage, the SA that set the cycle), per SA (reports, highest lane DS, reports with a lane at DS
+  100 or more, phases, PhaseTime) and per split plan. A period reads the files up to 15 minutes after its end and keeps
+  the headers by their own time. `python main.py scats-index` (and the production `python -m ...scats_files`) builds both
+  indexes when both folders are set; reports build the minutes they need.
+- `strategic.py`: for the site's subsystem in the period, the SA that set the cycle (this site, another site of the
+  subsystem, or a married subsystem, with its site), this site's SAs (lane DS 100 or more, highest DS, phases), and the
+  split plan. Until the SA-to-approach mapping is available, SAs are named by number.
+- Report: a "Strategic monitor (strategic_monitor files ...)" statement in the supporting evidence (contract: an
+  `EvidenceItem`, metric "strategic_monitor"); LLM facts: the statement and each of this site's SAs saturated in at least
+  half of its reports; the LLM is told what SAs are.
+- New relation `cycle_set_elsewhere` (plan): an SA of a married subsystem set the cycle in at least half of the reports
+  while the cycle length or Cycle Stability is outside its range.
+- `rules.json` "strategic": `enabled`, `min_reports` 10, `saturated_share` 0.5. Without the folder the report is as before.
