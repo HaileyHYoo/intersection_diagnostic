@@ -30,7 +30,15 @@ class ScanTests(unittest.TestCase):
         r = rows[0]
         self.assertEqual((r["approach"], r["delay_over_cycle"], r["category"], r["usual_control_delay_s"]),
                          ("Swanston Street [S]", 1.2, "Detector Health Issue", 58.2))
+        self.assertEqual((r["trend"], r["kind"]), ("borderline", "green_failure"))     # usual 58.2 of 80; 40% twice
+        self.assertEqual(gfs.classify({"usual_control_delay_s": 44, "cycle_s": 130, "multi_stop_rate": 0.11}),
+                         ("new", "blocking"))                                     # 4387-like: one long stop
+        self.assertEqual(gfs.classify({"usual_control_delay_s": 187, "cycle_s": 120, "multi_stop_rate": 0.8}),
+                         ("chronic", "green_failure"))                            # 2860 CityLink ramp
+        self.assertEqual(gfs.classify({"usual_control_delay_s": None, "cycle_s": 120, "multi_stop_rate": None}),
+                         ("unknown", "unknown"))
         text = gfs.markdown(rows, 1.0, [("0800", "")])
+        self.assertIn("| Borderline | 1 | 0 | 0 | 1 |", text)
         self.assertIn("| 4393 Elgin Street / Swanston Street | Swanston Street [S] | 96.0 | 58.2 (6 wk) | 80 (subsystem) | 1.20 |", text)
         with tempfile.TemporaryDirectory() as d:
             folder = gfs.save(rows, 1.0, [("0800", "")], d)

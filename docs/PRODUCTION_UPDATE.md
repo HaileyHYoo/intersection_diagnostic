@@ -485,3 +485,10 @@ Follow-up (14 Dec 2026, `scats-profile` of subsystem_status on 26 Nov 2026, ever
 - MarriageCounter counts the consecutive votes to marry (a subsystem marries at 2 and divorces as soon as the vote drops);
   FallbackTime (0.6% of records, about 1,700-1,800 s, region-wide bursts) and OffsetTypeFlag stay unused until their
   meaning is confirmed.
+
+Follow-up (14 Dec 2026, local tool): `green-failure-scan` classes each listed approach. Trend: new (usual delay below
+0.7 x the cycle), borderline, chronic (usual delay also at least the cycle), usual not known. Type: green failure (30%
+or more of the probe vehicles stopped more than once) or a long single stop (downstream queue, incident or blocked exit
+suspected). Approaches with fewer than 5 probe vehicles are listed apart. `--reclassify <scan folder>` rewrites an
+earlier scan's pages without new reads. 24 Nov 2026 (5+ vehicles): 08:00 new 9 (5 green failure), borderline 5, chronic
+11; 17:00 new 25 (19 green failure), borderline 20, chronic 14.

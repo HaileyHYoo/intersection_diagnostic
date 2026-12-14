@@ -27,7 +27,25 @@ from ..timewin import reference_periods
 
 COLUMNS = ["period", "site", "name", "category", "why", "approach", "control_delay_s", "usual_control_delay_s",
            "usual_weeks", "cycle_s", "cycle_from", "delay_over_cycle", "vehicles", "multi_stop_rate", "stops_per_vehicle",
-           "small_sample"]
+           "small_sample", "trend", "kind"]
+# classes (14 Dec 2026, from the scan of 24 Nov 2026): the usual delay against the cycle, and the multi-stop share
+DEFAULTS = {"new_below": 0.7, "green_failure_multi_stop": 0.3, "min_vehicles": 5}
+TREND = {"new": "New", "borderline": "Borderline", "chronic": "Chronic", "unknown": "Usual not known"}
+KIND = {"green_failure": "Green failure", "blocking": "Long single stop (downstream blocking or incident?)",
+        "unknown": "Not known"}
+
+
+def classify(row: dict, c: dict | None = None) -> tuple[str, str]:
+    """(trend, kind) of a listed approach. trend: new when the usual delay is below new_below x the cycle, chronic when
+    it is at least the cycle, else borderline. kind: green failure when at least green_failure_multi_stop of the probe
+    vehicles stopped more than once (not cleared in one green); a long single stop otherwise (a queue from downstream,
+    an incident or a blocked exit)."""
+    c = {**DEFAULTS, **(c or {})}
+    u, cyc, ms = row.get("usual_control_delay_s"), row.get("cycle_s"), row.get("multi_stop_rate")
+    trend = ("unknown" if u is None or not cyc else "chronic" if u >= cyc else
+             "new" if u < c["new_below"] * cyc else "borderline")
+    kind = "unknown" if ms is None else "green_failure" if ms >= c["green_failure_multi_stop"] else "blocking"
+    return trend, kind
 
 
 def _turn_rows(source, start, end) -> dict[str, list[dict]]:
@@ -126,33 +144,58 @@ def scan(svc, periods: list[tuple[str, str]], ratio: float = 1.0, usual: bool = 
                             "usual_weeks": u.get("weeks"), "cycle_s": c, "cycle_from": origin,
                             "delay_over_cycle": round(d / c, 2), "vehicles": v.get("vehicles"),
                             "multi_stop_rate": v.get("multi_stop_rate"), "stops_per_vehicle": v.get("stops_per_vehicle"),
-                            "small_sample": (v.get("vehicles") or 0) < 5})
+                            "small_sample": (v.get("vehicles") or 0) < DEFAULTS["min_vehicles"]})
+                out[-1]["trend"], out[-1]["kind"] = classify(out[-1], rules.get("green_failure_scan"))
                 found += 1
         progress(f"  {found} approaches with a mean control delay at or above {ratio:g} x the cycle")
     return sorted(out, key=lambda r: (r["period"], -r["delay_over_cycle"]))
+
+
+def _table(rs: list[dict]) -> list[str]:
+    L = ["| Site | Approach | Delay (s) | Usual (s) | Cycle (s) | Delay / cycle | Vehicles | Multi-stop | Type | Category | Why |",
+         "|---|---|---:|---:|---:|---:|---:|---:|---|---|---|"]
+    for r in rs:
+        u = "" if r["usual_control_delay_s"] is None else f"{r['usual_control_delay_s']:.1f} ({r['usual_weeks']} wk)"
+        ms = "" if r["multi_stop_rate"] is None else f"{100 * r['multi_stop_rate']:.0f}%"
+        veh = f"{r['vehicles']}" + (" (small)" if r["small_sample"] else "")
+        cyc = f"{r['cycle_s']:.0f}" + ("" if r["cycle_from"] == "site KPI" else " (subsystem)")
+        kind = {"green_failure": "Green failure", "blocking": "Long single stop"}.get(r.get("kind"), "")
+        L.append(f"| {r['site']} {r['name']} | {r['approach']} | {r['control_delay_s']:.1f} | {u} | {cyc} | "
+                 f"{r['delay_over_cycle']:.2f} | {veh} | {ms} | {kind} | {r['category']} | {r['why']} |")
+    return L
 
 
 def markdown(rows: list[dict], ratio: float, periods: list) -> str:
     from collections import Counter
     L = [f"# Mean TomTom control delay at or above {ratio:g} x the cycle", "",
          "Each row is one TomTom approach in one period (at least two quarter-hours observed). Delay / cycle above 1: "
-         "the average probe vehicle waited longer than a whole cycle. Usual = median of the reference weeks. "
-         "Small sample: fewer than 5 probe vehicles.", ""]
+         "the average probe vehicle waited longer than a whole cycle. Usual = median of the reference weeks.", "",
+         f"- **New**: the usual delay is below {DEFAULTS['new_below']:g} x the cycle (a change: check first). "
+         "**Borderline**: between that and the cycle. **Chronic**: the usual delay is also at least the cycle (a standing "
+         "problem: review the timing plan).",
+         f"- **Green failure**: {100 * DEFAULTS['green_failure_multi_stop']:.0f}% or more of the probe vehicles stopped "
+         "more than once (not cleared in one green: splits, maximum times). **Long single stop**: fewer stopped twice, so "
+         "vehicles waited once for long (a queue from downstream, an incident or a blocked exit).",
+         f"- Rows with fewer than {DEFAULTS['min_vehicles']} probe vehicles are listed apart (small samples).", ""]
     for label, _ in periods:
         rs = [r for r in rows if r["period"] == label]
-        cats = Counter(r["category"] for r in rs)
-        L += [f"## {label}: {len(rs)} approaches at {len({r['site'] for r in rs})} sites", "",
-              "Categories: " + (", ".join(f"{k} {v}" for k, v in cats.most_common()) or "none"), "",
-              "| Site | Approach | Delay (s) | Usual (s) | Cycle (s) | Delay / cycle | Vehicles | Multi-stop | Category | Why |",
-              "|---|---|---:|---:|---:|---:|---:|---:|---|---|"]
-        for r in rs:
-            u = "" if r["usual_control_delay_s"] is None else f"{r['usual_control_delay_s']:.1f} ({r['usual_weeks']} wk)"
-            ms = "" if r["multi_stop_rate"] is None else f"{100 * r['multi_stop_rate']:.0f}%"
-            veh = f"{r['vehicles']}" + (" (small)" if r["small_sample"] else "")
-            cyc = f"{r['cycle_s']:.0f}" + ("" if r["cycle_from"] == "site KPI" else " (subsystem)")
-            L.append(f"| {r['site']} {r['name']} | {r['approach']} | {r['control_delay_s']:.1f} | {u} | {cyc} | "
-                     f"{r['delay_over_cycle']:.2f} | {veh} | {ms} | {r['category']} | {r['why']} |")
-        L.append("")
+        big = [r for r in rs if not r["small_sample"]]
+        L += [f"## {label}: {len(rs)} approaches at {len({r['site'] for r in rs})} sites "
+              f"({len(big)} with {DEFAULTS['min_vehicles']}+ probe vehicles)", "",
+              "| | Green failure | Long single stop | Not known | All |", "|---|---:|---:|---:|---:|"]
+        for t in ("new", "borderline", "chronic", "unknown"):
+            n = Counter(r["kind"] for r in big if r["trend"] == t)
+            if sum(n.values()):
+                L.append(f"| {TREND[t]} | {n['green_failure']} | {n['blocking']} | {n['unknown']} | {sum(n.values())} |")
+        cats = Counter(r["category"] for r in big)
+        L += ["", "SCATS category of these approaches' sites: " + (", ".join(f"{k} {v}" for k, v in cats.most_common()) or "none"), ""]
+        for t in ("new", "borderline", "chronic", "unknown"):
+            sel = sorted([r for r in big if r["trend"] == t], key=lambda r: (r["kind"] != "green_failure", -r["delay_over_cycle"]))
+            if sel:
+                L += [f"### {TREND[t]}", ""] + _table(sel) + [""]
+        small = [r for r in rs if r["small_sample"]]
+        if small:
+            L += [f"### Small samples (fewer than {DEFAULTS['min_vehicles']} probe vehicles)", ""] + _table(small) + [""]
     return "\n".join(L)
 
 
@@ -165,6 +208,30 @@ def save(rows: list[dict], ratio: float, periods: list, out_dir) -> Path:
         w.writeheader()
         w.writerows(rows)
     text = markdown(rows, ratio, periods)
+    (folder / "scan.md").write_text(text, encoding="utf-8")
+    (folder / "scan.html").write_text(to_html(text, "Delay longer than the cycle"), encoding="utf-8")
+    return folder
+
+
+def reclassify(folder) -> Path:
+    """Rewrite scan.md / scan.html / scan.csv of an earlier scan with the classes (no new reads)."""
+    from .examples import to_html
+    folder = Path(folder)
+    num = ("control_delay_s", "usual_control_delay_s", "cycle_s", "delay_over_cycle", "multi_stop_rate", "stops_per_vehicle")
+    rows = list(csv.DictReader((folder / "scan.csv").open(encoding="utf-8-sig")))
+    for r in rows:
+        for k in num:
+            r[k] = float(r[k]) if r.get(k) not in ("", None) else None
+        r["vehicles"] = int(float(r["vehicles"] or 0))
+        r["small_sample"] = r["vehicles"] < DEFAULTS["min_vehicles"]
+        r["trend"], r["kind"] = classify(r)
+    periods = list(dict.fromkeys(r["period"] for r in rows))
+    ratio = min((r["delay_over_cycle"] for r in rows), default=1.0)
+    with (folder / "scan.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+    text = markdown(rows, round(ratio, 1) if ratio < 1 else 1.0, [(p, "") for p in periods])
     (folder / "scan.md").write_text(text, encoding="utf-8")
     (folder / "scan.html").write_text(to_html(text, "Delay longer than the cycle"), encoding="utf-8")
     return folder

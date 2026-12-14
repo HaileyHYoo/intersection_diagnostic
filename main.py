@@ -319,6 +319,11 @@ def cmd_green_failure_scan(args):
     """Every TomTom approach whose mean control delay is longer than the cycle, with the site's category; --report
     also writes the audit reports of the sites found."""
     from diagnostics.local import green_failure_scan as gfs, report_audit
+    if args.reclassify:
+        print("Rewritten:", gfs.reclassify(args.reclassify))
+        return 0
+    if not args.end:
+        raise SystemExit("--end is needed (or --reclassify <scan folder>).")
     svc = make_service(args)
     periods = report_audit.parse_periods(args.end)
     rows = gfs.scan(svc, periods, ratio=args.ratio, usual=not args.no_usual)
@@ -748,7 +753,8 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_audit_reports)
 
     p = sub.add_parser("green-failure-scan", help="TomTom approaches whose mean delay is longer than the cycle")
-    p.add_argument("--end", nargs="+", required=True, help='periods as "label=2026-11-24T08:30" (or just the end)')
+    p.add_argument("--end", nargs="+", help='periods as "label=2026-11-24T08:30" (or just the end)')
+    p.add_argument("--reclassify", default=None, help="an earlier scan folder: rewrite its pages with the classes")
     p.add_argument("--ratio", type=float, default=1.0, help="delay / cycle at or above this (default 1.0)")
     p.add_argument("--no-usual", action="store_true", help="skip the reference weeks (faster)")
     p.add_argument("--report", action="store_true", help="also write the audit reports of the sites found")
