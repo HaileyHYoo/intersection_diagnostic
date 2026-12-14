@@ -492,3 +492,18 @@ or more of the probe vehicles stopped more than once) or a long single stop (dow
 suspected). Approaches with fewer than 5 probe vehicles are listed apart. `--reclassify <scan folder>` rewrites an
 earlier scan's pages without new reads. 24 Nov 2026 (5+ vehicles): 08:00 new 9 (5 green failure), borderline 5, chronic
 11; 17:00 new 25 (19 green failure), borderline 20, chronic 14.
+
+Follow-up (14 Dec 2026, `scats-profile` of strategic_monitor on 26 Nov 2026, every 30th file, and the minute file of
+00:00): a file lists, per subsystem, a Header, its SA and LK records, a SplitPlan and an End.
+- SACrlCycleTime is 0 whenever the header DS is 0 (44% of headers, mostly at night); otherwise it is an SA number
+  (1-900): the SA is in the same subsystem's records in 87% of headers, and the header DS is that SA's highest lane DS
+  in 98% of those (the rest are SAs of a married subsystem).
+- SplitPlan.TimeForPhases are phase shares in percent: the first value carries a flag (128) plus the first phase's share,
+  and the values sum to 98-104 in 94% of split plans (they sum to the cycle in 9%). This gives SCATS's own split per phase.
+- SA PhaseTime is not the SA's green time alone: it is above the cycle in 16% of records (median 0.76 of the cycle).
+- Header lock flags agree with subsystem_status (LPLock 2.7% against the link-plan LockFlag 2.5%; DVLock 1.2% against the
+  marriage LockFlag 1.2%); the fixed-time flags (FTPCT, FTPLP, FTPSP) and LPab, LPb are never set; Married 18%.
+- Header DateTime is the minute; files carry headers up to 14 minutes old (p90 9 minutes): reading a period must use the
+  header time, not the file name.
+- An SA record sometimes lists its phases (11% of SA records), which helps the SA-to-approach mapping.
+The profile now writes these checks ("Checks across a subsystem's records").

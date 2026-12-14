@@ -61,6 +61,66 @@ def _q(xs: list, p: float):
     return xs[min(len(xs) - 1, int(p * len(xs)))] if xs else None
 
 
+class Blocks:
+    """strategic_monitor checks across the records of one subsystem: a Header, its SA and LK records, a SplitPlan and an
+    End, in that order in a file (14 Dec 2026)."""
+
+    def __init__(self):
+        self.c = Counter()
+        self.lag_by_region = defaultdict(list)
+        self.phase_time_ratio = []
+        self.lanes = Counter()
+
+    def add(self, block: dict, file_time):
+        h, c = block["h"], self.c
+        c["blocks"] += 1
+        try:
+            self.lag_by_region[h.get("Region")].append((file_time - datetime.fromisoformat(h["DateTime"])).total_seconds())
+        except (KeyError, TypeError, ValueError):
+            pass
+        cyc = _num(h.get("ActualCycleTime")) or 0
+        crl = h.get("SACrlCycleTime")
+        if crl:
+            c["controlling_sa_set"] += 1
+            sa = [x for x in block["sa"] if x.get("SALKNo") == crl]
+            if sa:
+                c["controlling_sa_in_block"] += 1
+                ds = [l.get("DS") or 0 for l in sa[0].get("LaneData") or []]
+                if ds and max(ds) == h.get("DS"):
+                    c["header_ds_is_its_highest_lane_ds"] += 1
+        for x in block["sa"]:
+            c["sa"] += 1
+            c["sa_with_phases_list"] += int(bool(x.get("Phases")))
+            pt = _num(x.get("PhaseTime"))
+            if pt and cyc:
+                self.phase_time_ratio.append(pt / cyc)
+            for l in x.get("LaneData") or []:
+                self.lanes["lanes"] += 1
+                ds, mf, rf = l.get("DS") or 0, l.get("MeasuredFlow") or 0, l.get("ReconstitutedFlow") or 0
+                self.lanes["ds_0"] += int(ds == 0)
+                self.lanes["ds_over_100"] += int(ds > 100)
+                self.lanes["ds_set_flow_0"] += int(ds > 0 and mf == 0)
+                self.lanes["reconstituted_above_measured"] += int(rf > mf)
+                self.lanes["reconstituted_below_measured"] += int(rf < mf)
+        for sp in block["sp"]:
+            t = sp.get("TimeForPhases") or []
+            if len(t) < 2:
+                continue
+            c["splitplans"] += 1
+            c["splitplan_first_has_bit_128"] += int(t[0] >= 128)
+            total = (t[0] & 127) + sum(t[1:])
+            c["splitplan_sums_to_98_104_as_percent"] += int(98 <= total <= 104)
+            c["splitplan_rest_sums_to_cycle"] += int(abs(sum(t[1:]) - cyc) <= 2)
+
+    def result(self) -> dict:
+        r = self.phase_time_ratio
+        return {"counts": dict(self.c), "lanes": dict(self.lanes),
+                "sa_phase_time_over_cycle": {"p10": _q(r, 0.1), "median": _q(r, 0.5), "p90": _q(r, 0.9),
+                                             "share_above_1": round(sum(x > 1 for x in r) / len(r), 3) if r else None},
+                "file_minus_header_time_s_by_region": {k: {"median": _q(v, 0.5), "p90": _q(v, 0.9), "max": max(v)}
+                                                       for k, v in sorted(self.lag_by_region.items()) if v}}
+
+
 class Fields:
     def __init__(self):
         self.values = defaultdict(Counter)
@@ -99,6 +159,7 @@ def profile(cfg: dict, kind: str, day: date, every: int = 1, limit: int | None =
     changes, compared = Counter(), 0
     intervals = []
     sequences = defaultdict(list)
+    blocks = Blocks()
     joint = Counter()
     phase_vs_type = Counter()
     offsets_by_flag = defaultdict(Counter)
@@ -109,7 +170,21 @@ def profile(cfg: dict, kind: str, day: date, every: int = 1, limit: int | None =
             per_file.append({"file": p.name, "error": f"{type(exc).__name__}"})
             continue
         subs = set()
+        block = None
         for r in recs:
+            if kind == "strategic_monitor" and isinstance(r, dict):
+                typ = r.get("Type")
+                if typ == "Header":
+                    if block:
+                        blocks.add(block, t)
+                    block = {"h": r, "sa": [], "lk": [], "sp": []}
+                elif block is not None and typ == "SALK":
+                    block["sa" if r.get("SubType") == "SA" else "lk"].append(r)
+                elif block is not None and typ == "SplitPlan":
+                    block["sp"].append(r)
+                elif block is not None and typ == "End":
+                    blocks.add(block, t)
+                    block = None
             if not isinstance(r, dict):
                 continue
             if kind == "strategic_monitor":
@@ -153,6 +228,8 @@ def profile(cfg: dict, kind: str, day: date, every: int = 1, limit: int | None =
                                                     if k.startswith("MarriageStatus") else {})})
             if ts is not None:
                 last[key] = {**flat, "_ts": ts}
+        if block:
+            blocks.add(block, t)
         per_file.append({"file": p.name, "records": len(recs), "subsystems": len(subs)})
         if progress:
             progress(i + 1, len(picked))
@@ -169,6 +246,8 @@ def profile(cfg: dict, kind: str, day: date, every: int = 1, limit: int | None =
                                           "p90": _q(lags, 0.9), "max": max(lags, default=None)},
         "fields": fields.table(),
     }
+    if kind == "strategic_monitor":
+        out["blocks"] = blocks.result()
     if kind == "subsystem_status":
         out["subsystems_per_file"] = {"median": median([f["subsystems"] for f in ok]) if ok else None}
         out["report_interval_s"] = {"median": _q(intervals, 0.5), "p90": _q(intervals, 0.9), "max": max(intervals, default=None),
@@ -202,6 +281,13 @@ def markdown(p: dict) -> str:
     for f in p["fields"]:
         top = ", ".join(f"{v!r}: {n}" for v, n in f["top"])
         L.append(f"| {f['field']} | {f['records']} | {f['distinct']} | {f['non_zero_share']} | {f['min']} | {f['max']} | {top} |")
+    if "blocks" in p:
+        b = p["blocks"]
+        L += ["", "## Checks across a subsystem's records (Header, SA, LK, SplitPlan)", "",
+              f"- counts: {b['counts']}", f"- lanes of the SA records (every lane): {b['lanes']}",
+              f"- SA PhaseTime / the header's ActualCycleTime: {b['sa_phase_time_over_cycle']}",
+              "- file time minus header DateTime (s) by region: " + "; ".join(
+                  f"{k} {v['median']}/{v['p90']}/{v['max']}" for k, v in b["file_minus_header_time_s_by_region"].items())]
     if "changes_between_reports" in p:
         c = p["changes_between_reports"]
         L += ["", f"## Changes between two reports of a subsystem ({c['pairs']} pairs)", ""]
