@@ -75,6 +75,13 @@ Write plainly, as in a short engineering report (UK spelling, no field names or 
   veh/30 min, s, m, km/h); the full tables are in the report.
 - Reasoning: start with the evidence, not with the name of the reading or "X is most consistent" (the report prints
   the name). Each other reading: only why it is less likely, without its name.
+- Other readings must deal with every large change that the most likely reading leaves unexplained: a cycle
+  length outside its range, an approach volume outside its range (above all a rise of 30% or more), a phase-service
+  change. Say why each is less likely or what it adds. Write no other reading only when every such change is
+  explained by the most likely reading.
+- When the cycle length is outside its normal range, What the data show gives it against its usual value.
+- A "Queues:" fact (several approaches with queues several times usual, screened or not) points to a wider cause;
+  weigh it in the reasoning or an other reading.
 - Checks: only those that would confirm or rule out the reading (one to three), the first for the most likely
   reading; each names the approach, phase or detector and the time, and what to review if confirmed. The code
   assessment's relation_checks are the checks for the "Relation:" facts: when your reading rests on a relation, base
@@ -197,6 +204,17 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
                 parts.append(f"share stopping more than once {_n(100 * a['multi_stop_rate'], 0)}%"
                              + (f" (usual {_n(100 * u['multi_stop_rate'], 0)}%)" if u.get("multi_stop_rate") is not None else ""))
             add(f"TomTom, {a['approach']} ({a.get('vehicles', 0)} probe vehicles): " + ", ".join(parts) + ".")
+        # queues several times usual on two or more approaches, screened or not (5092 on 26 Nov 2026: Werribee Street
+        # [NW] 576 m against 70 m and Watton Street westbound 526 m against 93 m): a wider cause is possible
+        wide = []
+        for a in ev2.get("approaches") or []:
+            u = (a.get("usual") or {}).get("queue_mean_m")
+            q = a.get("queue_mean_m")
+            if a.get("queue_adequate") and q is not None and u is not None and q >= 3 * max(u, 1) and q - u >= 150:
+                wide.append(f"{a['approach']} {_n(q)} m against {_n(u)} m")
+        if len(wide) >= 2:
+            add("Queues: " + "; ".join(wide) + ": several approaches had a mean queue at least three times usual, so a "
+                "wider cause (an incident, an event or a blocked road downstream) is possible.")
         verdict = (ev2.get("comparison") or {}).get("agreement")
         if verdict:
             add(f"TomTom against the SCATS findings: {verdict} (greatest delay or longest queue on the SCATS-identified approaches).")
@@ -219,7 +237,17 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
     return numbered, code
 
 
-def validate(answer: dict | None, numbered: list[str]) -> list[str]:
+def coverage(site: dict) -> dict:
+    """What the answer must deal with (review of 5092, 26 Nov 2026): the cycle when outside its range, and approach
+    volumes 30% or more above usual outside their range."""
+    from ..names import approach_label
+    c = site["q3"]["components"]["cycle_length"]
+    rises = [approach_label(a) for a in site["q1"]["approaches"]
+             if a["status"] == "ABNORMAL" and a.get("direction") == "HIGH" and (a.get("pct_difference") or 0) >= 30]
+    return {"cycle_usual": c.get("usual") if c["status"] == "ABNORMAL" else None, "rises": rises}
+
+
+def validate(answer: dict | None, numbered: list[str], must: dict | None = None) -> list[str]:
     if answer is None:
         return ["the answer is not JSON"]
     problems = [f"missing '{k}'" for k in ("what_the_data_show", "most_likely", "checks") if k not in answer]
@@ -233,6 +261,14 @@ def validate(answer: dict | None, numbered: list[str]) -> list[str]:
     texts += [c.get("action") or "" for c in answer.get("checks") or []]
     cited = {int(x) for t in texts for m in CITE.finditer(t) for x in CITE_ONE.findall(m.group(0))}
     cited |= {int(f[1:]) for c in answer.get("checks") or [] for f in c.get("facts") or [] if re.fullmatch(r"E\d+", str(f))}
+    must = must or {}
+    if must.get("cycle_usual") is not None:
+        u = float(must["cycle_usual"])
+        marks = {f"{u:.1f}", f"{u:.0f} s", f"{u:.0f}s", f"{u:.0f} seconds"}
+        if not any(m in str(answer.get("what_the_data_show") or "") for m in marks):
+            problems.append(f"what the data show does not give the cycle against its usual {u:.1f} s")
+    if must.get("rises") and not answer.get("alternatives") and ml.get("category") != "demand":
+        problems.append("no other reading although " + ", ".join(must["rises"]) + " carried 30% or more above usual")
     missing = sorted(i for i in cited if not 1 <= i <= len(numbered))
     if missing:
         problems.append("cites facts that do not exist: " + ", ".join(f"E{i}" for i in missing))
@@ -297,10 +333,32 @@ def diagnose(llm, site: dict, ev: dict, ev2: dict | None = None, link_speed: dic
             answer = llm_mod.parse_json(raw)
         except Exception:  # noqa: BLE001
             pass
-    problems = validate(answer, numbered)
+    must = coverage(site)
+    problems = validate(answer, numbered, must)
     top = ((answer or {}).get("most_likely") or {}).get("category")
     return {"facts": numbered, "code": code, "answer": answer, "raw": raw if answer is None else None,
-            "problems": problems, "agrees": (top == code["most_likely"]) if top and code["most_likely"] else None}
+            "problems": problems, "agrees": (top == code["most_likely"]) if top and code["most_likely"] else None,
+            "user": user, "must": must}
+
+
+def repair(llm, x: dict) -> dict:
+    """One more call with the problems found (16 Dec 2026: an answer rejected for one wrong word, e.g. 2869 "the
+    volume of Western Avenue [E] fell", fell back to the long code report)."""
+    if x.get("answer") is None or not x.get("user"):
+        return x
+    note = ("Your previous answer was rejected for: " + "; ".join(x["problems"]) + ". Return the corrected JSON only, "
+            "keeping what was right.\nPrevious answer: " + json.dumps(x["answer"], ensure_ascii=False))
+    try:
+        raw = llm.complete(SYSTEM, x["user"] + "\n" + note)
+    except Exception:  # noqa: BLE001
+        return x
+    answer = llm_mod.parse_json(raw)
+    if answer is None:
+        return x
+    top = (answer.get("most_likely") or {}).get("category")
+    code = x["code"]
+    return {**x, "answer": answer, "problems": validate(answer, x["facts"], x.get("must")), "repaired": True,
+            "agrees": (top == code["most_likely"]) if top and code["most_likely"] else None}
 
 
 def plain(text) -> str:

@@ -607,22 +607,25 @@ def run(site: dict, period: dict, llm=None, detail: dict | None = None, schema: 
     if llm is not None and ((rules or {}).get("d001") or {}).get("mode", "llm_led") == "llm_led":
         from . import d001_led
         x = d001_led.diagnose(llm, site, ev, tomtom_evidence, (road or {}).get("link_speed"))
-        if not x["problems"]:
-            strength, text, checks = d001_led.report(x["answer"], small=bool(ev.get("small_findings")))
-            if ev.get("small_findings"):            # 4119, 4882 (4 Dec 2026): three checks for small changes
-                checks = draft["suggested_checks"]
-            labels = d001_labels(strength)
-            answer = {"diagnosis": kept_sentences(text, ev, labels),
-                      "supporting_evidence": draft["supporting_evidence"], "suggested_checks": checks}
-            problems = contradictions(answer, ev) + causal(answer)
-            if not problems:
-                return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
-                        "evidence": ev, "method_note": METHOD_NOTE, "answer": answer,
-                        "generated_by": f"llm-led:{getattr(llm, 'model', '')}", "rejected": None,
-                        "led": {"facts": x["facts"], "answer": x["answer"], "code_reading": x["code"],
-                                "agrees": x["agrees"]},
-                        "code_draft": draft}
-            x["problems"] = problems
+        for attempt in (0, 1):
+            if not x["problems"]:
+                strength, text, checks = d001_led.report(x["answer"], small=bool(ev.get("small_findings")))
+                if ev.get("small_findings"):            # 4119, 4882 (4 Dec 2026): three checks for small changes
+                    checks = draft["suggested_checks"]
+                labels = d001_labels(strength)
+                answer = {"diagnosis": kept_sentences(text, ev, labels),
+                          "supporting_evidence": draft["supporting_evidence"], "suggested_checks": checks}
+                problems = contradictions(answer, ev) + causal(answer)
+                if not problems:
+                    return {"template_id": TEMPLATE, "template_version": spec["version"], "question": spec["question"],
+                            "evidence": ev, "method_note": METHOD_NOTE, "answer": answer,
+                            "generated_by": f"llm-led:{getattr(llm, 'model', '')}", "rejected": None,
+                            "led": {"facts": x["facts"], "answer": x["answer"], "code_reading": x["code"],
+                                    "agrees": x["agrees"], "repaired": bool(x.get("repaired"))},
+                            "code_draft": draft}
+                x["problems"] = problems
+            if attempt == 0:
+                x = d001_led.repair(llm, x)
         led_rejected = "; ".join(x["problems"])
     labels = d001_labels((ev["readings"][0]["strength"]) if ev["readings"] else "Weak")
     parts = split_parts(draft["diagnosis"], labels)
