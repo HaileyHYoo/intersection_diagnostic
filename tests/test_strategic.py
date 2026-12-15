@@ -82,7 +82,8 @@ class StrategicTests(unittest.TestCase):
     def test_cycle_set_by_a_married_subsystem_is_a_plan_relation(self):
         write_day(self.root, date(2026, 11, 26), crl_own=False)
         c = strategic.context(self.settings, "4881", self.member, self.period)
-        self.assertEqual(c["now"]["controlled_by"][0], {"sa": 205, "site": "4890", "where": "a married subsystem", "share": 1.0})
+        self.assertEqual(c["now"]["controlled_by"][0], {"sa": 205, "site": "4890", "where": "another subsystem", "share": 1.0})
+        self.assertIn("(a married subsystem)", strategic.sentence(c))
         ctx = control("4881", 80, 80, 40)
         ctx["status"]["now"]["ds_max"] = 95
         ctx["strategic"] = c
@@ -92,11 +93,37 @@ class StrategicTests(unittest.TestCase):
         self.assertEqual(p["reading"], "plan")
         self.assertTrue(p["fact"].startswith("The subsystem's cycle was set in 100% of the reports by SA 205 of site 4890"))
 
+    def test_another_subsystem_while_not_married_is_not_a_relation(self):
+        """2101 and 4524 on 26 Nov 2026: another subsystem's SA named while the subsystem was not married."""
+        folder = self.root / "strategic-monitor_2026-11-26"
+        write_day(self.root, date(2026, 11, 26), crl_own=False)
+        for f in folder.iterdir():
+            recs = json.loads(f.read_text())
+            for r in recs:
+                if r.get("Type") == "Header":
+                    r["Married"] = 0
+            f.write_text(json.dumps(recs))
+        c = strategic.context(self.settings, "4881", self.member, self.period)
+        self.assertIn("(another subsystem)", strategic.sentence(c))
+        self.assertIsNone(strategic.points(c, self.rules)["partner_set_cycle"])
+
     def test_absent_files_say_so_and_unset_folder_says_nothing(self):
         c = strategic.context(self.settings, "4881", self.member, self.period)
         self.assertEqual(c["reason"], "no strategic_monitor files for this period")
         with mock.patch.dict(os.environ, {"SCATS_STRATEGIC_MONITOR_DIR": ""}):
             self.assertIsNone(strategic.sentence(strategic.context(self.settings, "4881", self.member, self.period)))
+
+
+class ControlSentenceTests(unittest.TestCase):
+    def test_single_site_married_runs_a_common_cycle(self):
+        """338 on 26 Nov 2026: the only site of DON-60, married all period, cycle set by another subsystem's SA."""
+        from diagnostics.templates import readings
+        ctx = {"region": "DON", "subsystem": 60, "single_site": True, "others": [],
+               "coordination": {"available": True, "now": {"married": 1.0}}}
+        self.assertEqual(readings.control_sentence(ctx), "Control: the site is the only site of subsystem 60 of Region DON, "
+                         "married to a neighbouring subsystem for 30 of 30 minutes, so it runs a common cycle.")
+        ctx["coordination"]["now"]["married"] = 0.0
+        self.assertIn("so its cycle is set from its own measurements", readings.control_sentence(ctx))
 
 
 if __name__ == "__main__":

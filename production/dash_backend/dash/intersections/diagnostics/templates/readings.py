@@ -333,6 +333,15 @@ def control_sentence(ctx: dict | None, brief: bool = False) -> str | None:
     if crit and not ctx["single_site"]:
         name += f" (critical site {crit})"
     if ctx["single_site"]:
+        # married to a neighbouring subsystem (subsystem_status or strategic_monitor files): a common cycle, not its own
+        # (338 on 26 Nov 2026 said "set from its own measurements" while another subsystem's SA set the cycle)
+        co, sm = (ctx.get("coordination") or {}), (ctx.get("strategic") or {})
+        married = ((co.get("now") or {}).get("married") if co.get("available") else None)
+        if married is None and sm.get("available"):
+            married = sm["now"].get("married_share")
+        if married is not None and married >= 0.5:
+            return (f"Control: the site is the only site of {name}, married to a neighbouring subsystem for "
+                    f"{round(married * 30)} of 30 minutes, so it runs a common cycle.")
         return f"Control: the site is the only site of {name}, so its cycle is set from its own measurements."
     parts = []
     for o in ctx["others"]:

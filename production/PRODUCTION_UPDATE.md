@@ -546,3 +546,10 @@ sites changed one inside the period, often back and forth). Plan selection is no
 times (SCATS plan selection)"), not timed, and is not a coordination change; only a marriage or divorce inside the period
 is. The LLM is told that plan selection is normal adaptive operation. Plan and link plan still count against usual weeks.
 The audit details and summary now also give whether strategic_monitor was read.
+
+Follow-up (rerun of 15 Dec 2026 12:39, same 63 Red reports): `coordination_switched` fell from 47 to 5 and the
+subsystem-decision reading from 19 to 8 leading readings; 53 LLM-led answers passed. Fixes: an SA of another subsystem
+that set the cycle is called "a married subsystem" and makes the relation `cycle_set_elsewhere` only when the subsystem
+was married for most of the period (2101 and 4524 named another subsystem's SA while not married); the only site of a
+subsystem that is married says "married to a neighbouring subsystem ..., so it runs a common cycle" instead of "its
+cycle is set from its own measurements" (338).

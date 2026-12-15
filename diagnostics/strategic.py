@@ -4,7 +4,8 @@ Without the mapping of strategic approaches (SA) to the report's approaches, the
 records it:
 
     cycle set by     the SA that set the subsystem's cycle (SACrlCycleTime), with its site; an SA that is not among
-                     the subsystem's own SAs belongs to a married subsystem
+                     the subsystem's own SAs belongs to another subsystem (called married only when the
+                     subsystem was married for most of the period: 11/26 showed such SAs while not married)
     the site's SAs   for each SA of this site: the share of its reports with a lane degree of saturation of 100 or
                      more, its highest lane DS, its phases (when listed) and its mean PhaseTime
     split            the split plan in force most of the time, as percent per phase (A, B, C ...)
@@ -65,7 +66,7 @@ def summary(q: dict, site: str, region: str, subsystem: int, cfg: dict | None = 
     controlled = []
     for sa, k in crl.most_common(3):
         where = ("this site" if any(r["sa"] == sa and str(r["site"]) == str(site) for r in q["sa"]) else
-                 "this subsystem" if sa in own_sas else "a married subsystem")
+                 "this subsystem" if sa in own_sas else "another subsystem")
         s = next((r["site"] for r in q["sa"] if r["sa"] == sa), None) or (sites.get(sa) or (None,))[0]
         controlled.append({"sa": sa, "site": str(s) if s else None, "where": where, "share": round(k / n, 2)})
     per = {}
@@ -143,8 +144,10 @@ def sentence(st: dict | None) -> str | None:
              f"cycle mean {n['cycle_mean']:.0f} s"]
     if n["controlled_by"]:
         c = n["controlled_by"][0]
+        where = ("a married subsystem" if c["where"] == "another subsystem" and n.get("married_share", 0) >= 0.5
+                 else c["where"])
         who = (_name(st, c["sa"]) if c["where"] == "this site" else f"SA {c['sa']}") \
-            + (f" of site {c['site']}" if c.get("site") else "") + f" ({c['where']})"
+            + (f" of site {c['site']}" if c.get("site") else "") + f" ({where})"
         parts.append(f"the cycle was set by {who} in {_pct(c['share'])} of the reports")
     lead = {c["sa"] for c in n["controlled_by"][:1]}
     ranked = sorted(n["site_sas"], key=lambda s: (s["sa"] not in lead, -s["saturated_share"], -s["ds_max"]))
@@ -173,7 +176,9 @@ def points(st: dict | None, rules: dict | None = None) -> dict:
     c = settings(rules)
     n = st["now"]
     top = n["controlled_by"][0] if n["controlled_by"] else None
-    if top and top["where"] == "a married subsystem" and top["share"] >= 0.5:
+    # a married subsystem's SA only when the subsystem was married for most of the period (2101 and 4524 on 26 Nov
+    # 2026 named another subsystem's SA while not married: that is not read as a cause)
+    if top and top["where"] == "another subsystem" and top["share"] >= 0.5 and n.get("married_share", 0) >= 0.5:
         out["partner_set_cycle"] = (f"the subsystem's cycle was set in {_pct(top['share'])} of the reports by SA {top['sa']}"
                                     + (f" of site {top['site']}" if top.get("site") else "") + ", in a married subsystem")
     for s in n["site_sas"]:
