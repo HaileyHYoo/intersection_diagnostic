@@ -115,6 +115,12 @@ class StrategicTests(unittest.TestCase):
         self.assertIn("(another subsystem)", strategic.sentence(c))
         self.assertIsNone(strategic.points(c, self.rules)["partner_set_cycle"])
 
+    def test_a_region_without_strategic_records_is_named(self):
+        """5092 (Region FT4) on 26 Nov 2026: the region sends no strategic_monitor records."""
+        write_day(self.root, date(2026, 11, 26), crl_own=True)
+        c = strategic.context(self.settings, "5092", {"region": "FT4", "region_no": 34, "subsystem": 163}, self.period)
+        self.assertEqual(c["reason"], "Region FT4 sends no strategic_monitor records")
+
     def test_absent_files_say_so_and_unset_folder_says_nothing(self):
         c = strategic.context(self.settings, "4881", self.member, self.period)
         self.assertEqual(c["reason"], "no strategic_monitor files for this period")

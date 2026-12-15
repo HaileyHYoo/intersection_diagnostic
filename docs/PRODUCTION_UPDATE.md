@@ -558,3 +558,10 @@ Follow-up (run of 15 Dec 2026 15:02, 2101 and 4198 at 26 Nov 08:00): 2101 is now
 Strong; 225 words, against 483 for the code report of the morning run), but its strategic statement still called SA 63
 of site 2108 "a married subsystem" while subsystem_status had the subsystem married 0 of 30 minutes: the strategic
 headers' Married flag disagreed. The marriage of subsystem_status now wins when both files were read.
+
+Follow-up (run of 15 Dec 2026 15:24, Red sites of 26 Nov 12:00, 17:00, 20:00): 5092 Werribee Street [NW] (20:00) is the
+clearest green failure so far (delay 212 s against 32 s, every probe vehicle stopping twice, queue 576 m against 70 m;
+capacity limit, Strong). Its strategic statement now says "Region FT4 sends no strategic_monitor records" instead of
+"the subsystem is not in the files". 2606 Ballarat Road: the TomTom eastbound approach is not tied to the site's
+Ballarat Road [SE] link in the mapping file, so its green failure (182 s against 37 s, 4 vehicles) is not a relation;
+the reading still came from the link speed (9.0 against 20.4 km/h).

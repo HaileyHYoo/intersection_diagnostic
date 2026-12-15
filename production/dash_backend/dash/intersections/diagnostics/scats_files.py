@@ -528,6 +528,19 @@ def sm_build(cfg: dict, day: date, files: list[tuple[datetime, Path]] | None = N
         con.close()
 
 
+def sm_has_region(cfg: dict, region: str, day: date) -> bool | None:
+    """Whether the day's strategic_monitor index holds any header of the region (None without an index). Some regions
+    send no strategic_monitor records at all (SK2 and FT4 on 26 Nov 2026)."""
+    path = sm_index_file(cfg, day)
+    if not path.exists():
+        return None
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("SELECT 1 FROM hdr WHERE region = ? LIMIT 1", (region,)).fetchone() is not None
+    finally:
+        con.close()
+
+
 def sm_quarters(cfg: dict, region: str, subsystem: int, start_utc: datetime, end_utc: datetime,
                 build_missing: bool | None = None) -> dict:
     """{"files", "missing", "hdr": [...], "sa": [...], "split": [...]} of one subsystem for the quarter-hours of a

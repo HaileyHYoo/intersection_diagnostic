@@ -109,8 +109,10 @@ def context(settings_obj, site: str, membership: dict | None, period, labels: di
     q = sf.sm_quarters(cfg, region, sub, s, e)
     now = summary(q, site, region, sub, cfg, int(s.timestamp()), int(e.timestamp())) if q["hdr"] else None
     if now is None or now["reports"] < settings(rules)["min_reports"]:
+        day = period.start.astimezone(sf.ZoneInfo(cfg["timestamp_zone"])).date()
         why = ("no strategic_monitor files for this period" if not q["files"] else
                f"{q['missing']} of {q['files']} files not indexed" if q["missing"] else
+               f"Region {region} sends no strategic_monitor records" if sf.sm_has_region(cfg, region, day) is False else
                "the subsystem is not in the strategic_monitor files for this period")
         return {"available": False, "reason": why, "region": region, "subsystem": sub}
     return {"available": True, "region": region, "subsystem": sub, "site": str(site), "now": now,
