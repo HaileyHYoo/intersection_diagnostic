@@ -240,10 +240,14 @@ def sentence(co: dict | None) -> str | None:
     flags += [_applied(m, brackets=True) for m in n["manual"]]
     parts.append("; ".join(flags) if flags else "no locked, fixed-time or operator-applied values")
     text = f"Coordination (subsystem_status files): {name}: " + "; ".join(parts) + "."
-    ch = [c for c in n["changes"] if c["what"] != "applied offset"]
-    if ch:
-        text += " Changes in the period: " + ", ".join(f"{c['what']} {c['from']} to {c['to']} at {c['time']}"
-                                                      for c in ch[:4]) + "."
+    # plan selection every few minutes is SCATS's normal adaptive operation (11/26 AM: 59 of 63 Red sites changed their
+    # subsystem or link plan inside the period); it is counted, a marriage or divorce is timed
+    mar = [c for c in n["changes"] if c["what"] == "marriage"]
+    sel = Counter(c["what"] for c in n["changes"] if c["what"] in ("subsystem plan", "link plan"))
+    bits = [f"{'married' if c['to'] == 1 else 'divorced'} at {c['time']}" for c in mar[:3]]
+    bits += [f"{w} selected {k} time{'s' if k > 1 else ''} (SCATS plan selection)" for w, k in sel.items()]
+    if bits:
+        text += " In the period: " + ", ".join(bits) + "."
     if not u:
         text += (f" Usual state: not known (subsystem_status files for {co['weeks']} reference week"
                  f"{'' if co['weeks'] == 1 else 's'})." if co.get("weeks") is not None else "")
@@ -312,12 +316,12 @@ def differences(co: dict | None, rules: dict | None = None) -> dict:
         if not out["coordination"] and not out["manual"] and not out["held"]:
             out["as_usual"].append(f"the subsystem's marriage, link plan {n['link_plan']} and offset "
                                    f"were as usual ({co['weeks']} weeks)")
+    # only a marriage or divorce is a coordination change inside the period; subsystem and link plans are selected by
+    # SCATS every few minutes (they count against usual weeks only, above)
     for ch in n["changes"]:
-        if ch["what"] in ("marriage", "link plan", "subsystem plan"):
-            text = (f"the subsystem {({1: 'married', 0: 'divorced'}.get(ch['to'], 'changed marriage'))} at {ch['time']}"
-                    if ch["what"] == "marriage" else
-                    f"the {ch['what']} changed from {ch['from']} to {ch['to']} at {ch['time']}")
-            out["changes"].append({"time": ch["time"], "text": text})
+        if ch["what"] == "marriage":
+            word = {1: "married", 0: "divorced"}.get(ch["to"], "changed marriage")
+            out["changes"].append({"time": ch["time"], "text": f"the subsystem {word} at {ch['time']}"})
     return out
 
 

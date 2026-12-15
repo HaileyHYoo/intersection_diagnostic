@@ -539,3 +539,10 @@ SA's link and so the report's approach name ("SA 109 (City Road [NE])"). File: `
 whether StrategicApproachNo is the region-wide SALKNo of strategic_monitor. Also: the site's SAs are listed with the
 most saturated first (4881 on 26 Nov: SA 226 at 100% was left out of the first three), and a plan change inside the
 period reads "the subsystem plan changed from 2 to 1 at 08:01".
+
+Follow-up (run of 15 Dec 2026, 26 Nov 08:00-08:30, 63 Red reports): the coordination statement was read for all 63;
+`coordination_switched` fired at 47, because SCATS selects subsystem and link plans every few minutes (59 of the 63
+sites changed one inside the period, often back and forth). Plan selection is now counted ("subsystem plan selected 4
+times (SCATS plan selection)"), not timed, and is not a coordination change; only a marriage or divorce inside the period
+is. The LLM is told that plan selection is normal adaptive operation. Plan and link plan still count against usual weeks.
+The audit details and summary now also give whether strategic_monitor was read.

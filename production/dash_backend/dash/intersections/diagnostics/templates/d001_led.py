@@ -61,6 +61,8 @@ How to judge:
   cycle), the link plan, the applied offset in seconds from a site of the neighbouring subsystem, and any locked,
   fixed-time or operator-applied value, with the usual state when known. An operator-applied value, a locked setting
   or a coordination unlike the usual one points to plan; coordination as usual makes a coordination change unlikely.
+  SCATS selects subsystem and link plans every few minutes: such selections inside the period are normal adaptive
+  operation, not a cause; only a marriage or divorce, or a state unlike the usual weeks, counts.
 - A "Strategic monitor:" fact is what SCATS measured at its strategic approaches (SA): which SA set the subsystem's
   cycle, how saturated this site's SAs were (lane DS 100 or more means the lane ran at or over capacity), and the split
   plan in percent per phase. SAs are named by number: which approach an SA is on is not known.

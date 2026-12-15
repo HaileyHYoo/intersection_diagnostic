@@ -131,7 +131,8 @@ class SummaryTests(Base):
         self.assertIn("married for 30 of 30 minutes", text)
         self.assertIn("applied offset +20 s on phase A from site 6819", text)
         self.assertIn("an operator applied the cycle length (120 s, for 30 min) from 08:05", text)
-        self.assertIn("link plan 1 to 3 at 08:15", text)
+        self.assertIn("In the period: link plan selected 1 time (SCATS plan selection).", text)
+        self.assertEqual(co.differences(c, self.rules)["changes"], [])     # plan selection is not a coordination change
         self.assertIn("Usual state: not known", text)
 
     def test_usual_weeks_show_a_divorce_and_another_offset(self):
@@ -186,6 +187,18 @@ class Ca2Tests(Base):
         self.assertIn("an operator command on the cycle length (code 249, with no end time) from before the period", co.sentence(c))
         self.assertEqual(co.differences(c)["manual"],
                          ["an operator command on the cycle length (code 249, with no end time) from before the period"])
+
+
+class SwitchTests(Base):
+    def test_a_divorce_inside_the_period_is_a_coordination_change(self):
+        """11/26 AM: subsystem and link plan selections fired the relation at 47 of 63 Red sites; a divorce still does."""
+        write_day(self.root, date(2026, 11, 26),
+                  lambda t: {"married": 1 if t < datetime(2026, 11, 26, 8, 10) else 0,
+                             "ss_plan": 3 if t.minute % 4 else 2})
+        c = co.context(self.settings, self.member, self.period)
+        self.assertIn("divorced at 08:10", co.sentence(c))
+        self.assertIn("subsystem plan selected", co.sentence(c))
+        self.assertEqual(co.differences(c, self.rules)["changes"], [{"time": "08:10", "text": "the subsystem divorced at 08:10"}])
 
 
 class DiagnosisTests(Base):

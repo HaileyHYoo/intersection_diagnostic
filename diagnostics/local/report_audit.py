@@ -236,9 +236,13 @@ def _coordination(ev: dict) -> dict | None:
     co = (ev.get("control") or {}).get("coordination")
     if not co:
         return None
+    from .. import strategic
+    sm = (ev.get("control") or {}).get("strategic") or {}
     return {"available": co.get("available"), "reason": co.get("reason"), "weeks": co.get("weeks"),
             "statement": coordination.sentence(co),
-            "relations": [p["key"] for p in ev.get("patterns") or [] if p["key"] in COORDINATION]}
+            "relations": [p["key"] for p in ev.get("patterns") or [] if p["key"] in COORDINATION],
+            "strategic": {"available": sm.get("available"), "reason": sm.get("reason"),
+                          "statement": strategic.sentence(sm)} if sm else None}
 
 
 def _d002_code(ev: dict) -> str | None:
@@ -444,6 +448,11 @@ def coordination_summary(reds: list[dict]) -> str:
              f"{sum(1 for c in ok if c.get('weeks'))}."]
     lines += [f"- Not available: {k} ({n})" for k, n in why.most_common()]
     lines += [f"- Relation {k}: {n}" for k, n in rel.most_common()]
+    sm = [c.get("strategic") for c in cs if c.get("strategic")]
+    if sm:
+        lines.append(f"- strategic_monitor available for {sum(1 for x in sm if x['available'])} of {len(sm)}"
+                     + "".join(f"; not available: {k} ({n})" for k, n in
+                               Counter(x["reason"] for x in sm if not x["available"]).most_common()))
     return "\n".join(lines) + "\n"
 
 
