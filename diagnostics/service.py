@@ -229,6 +229,9 @@ class DiagnosticsService:
             from . import sa_mapping
             control["strategic"] = strategic.safe_context(self.settings, s["site"], subsystems.membership(s["site"]), period,
                                                           sa_mapping.labels(self.settings.rules, self.source, s))
+            _sm, _co = control.get("strategic") or {}, control.get("coordination") or {}
+            if _sm.get("available") and _co.get("available"):
+                _sm["married_status"] = _co["now"]["married"]       # subsystem_status's marriage wins
         hist = (persistence.site_persistence(self.archive, self.settings.region, s["site"], period)
                 if "D001" in templates else None)
         link_speed = self._link_speed(run, s)

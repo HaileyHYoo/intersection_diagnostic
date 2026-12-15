@@ -219,6 +219,9 @@ def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit
         from .. import sa_mapping
         control["strategic"] = strategic.safe_context(settings, site["site"], subsystems.membership(site["site"]), period,
                                                       sa_mapping.labels(settings.rules, source, site))
+        _sm, _co = control.get("strategic") or {}, control.get("coordination") or {}
+        if _sm.get("available") and _co.get("available"):
+            _sm["married_status"] = _co["now"]["married"]       # subsystem_status's marriage wins
     if link_speed is None:
         try:
             if speed.applies("red", settings.rules):

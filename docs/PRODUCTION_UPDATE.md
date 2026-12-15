@@ -553,3 +553,8 @@ that set the cycle is called "a married subsystem" and makes the relation `cycle
 was married for most of the period (2101 and 4524 named another subsystem's SA while not married); the only site of a
 subsystem that is married says "married to a neighbouring subsystem ..., so it runs a common cycle" instead of "its
 cycle is set from its own measurements" (338).
+
+Follow-up (run of 15 Dec 2026 15:02, 2101 and 4198 at 26 Nov 08:00): 2101 is now an LLM-led report (capacity limit,
+Strong; 225 words, against 483 for the code report of the morning run), but its strategic statement still called SA 63
+of site 2108 "a married subsystem" while subsystem_status had the subsystem married 0 of 30 minutes: the strategic
+headers' Married flag disagreed. The marriage of subsystem_status now wins when both files were read.

@@ -107,6 +107,14 @@ class StrategicTests(unittest.TestCase):
         self.assertIn("(another subsystem)", strategic.sentence(c))
         self.assertIsNone(strategic.points(c, self.rules)["partner_set_cycle"])
 
+    def test_subsystem_status_marriage_wins_over_the_header(self):
+        """2101 on 26 Nov 2026: strategic headers married, subsystem_status married 0 of 30 minutes."""
+        write_day(self.root, date(2026, 11, 26), crl_own=False)
+        c = strategic.context(self.settings, "4881", self.member, self.period)
+        c["married_status"] = 0.0
+        self.assertIn("(another subsystem)", strategic.sentence(c))
+        self.assertIsNone(strategic.points(c, self.rules)["partner_set_cycle"])
+
     def test_absent_files_say_so_and_unset_folder_says_nothing(self):
         c = strategic.context(self.settings, "4881", self.member, self.period)
         self.assertEqual(c["reason"], "no strategic_monitor files for this period")

@@ -130,6 +130,13 @@ def _name(st: dict, sa) -> str:
     return f"SA {sa} ({label})" if label else f"SA {sa}"
 
 
+def married(st: dict) -> float:
+    """The married share of the period: subsystem_status's when the service set it ("married_status"; 2101 on 26 Nov
+    2026 was married 0 of 30 minutes there), else the strategic_monitor headers'."""
+    m = st.get("married_status")
+    return m if m is not None else (st.get("now") or {}).get("married_share", 0)
+
+
 def _pct(x: float) -> str:
     return f"{100 * x:.0f}%"
 
@@ -144,7 +151,7 @@ def sentence(st: dict | None) -> str | None:
              f"cycle mean {n['cycle_mean']:.0f} s"]
     if n["controlled_by"]:
         c = n["controlled_by"][0]
-        where = ("a married subsystem" if c["where"] == "another subsystem" and n.get("married_share", 0) >= 0.5
+        where = ("a married subsystem" if c["where"] == "another subsystem" and married(st) >= 0.5
                  else c["where"])
         who = (_name(st, c["sa"]) if c["where"] == "this site" else f"SA {c['sa']}") \
             + (f" of site {c['site']}" if c.get("site") else "") + f" ({where})"
@@ -178,7 +185,7 @@ def points(st: dict | None, rules: dict | None = None) -> dict:
     top = n["controlled_by"][0] if n["controlled_by"] else None
     # a married subsystem's SA only when the subsystem was married for most of the period (2101 and 4524 on 26 Nov
     # 2026 named another subsystem's SA while not married: that is not read as a cause)
-    if top and top["where"] == "another subsystem" and top["share"] >= 0.5 and n.get("married_share", 0) >= 0.5:
+    if top and top["where"] == "another subsystem" and top["share"] >= 0.5 and married(st) >= 0.5:
         out["partner_set_cycle"] = (f"the subsystem's cycle was set in {_pct(top['share'])} of the reports by SA {top['sa']}"
                                     + (f" of site {top['site']}" if top.get("site") else "") + ", in a married subsystem")
     for s in n["site_sas"]:
