@@ -280,8 +280,10 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             phs = [x.strip() for x in ph.split(",") if x.strip()]
             if not phs or ph in done:
                 continue
+            # one of its phases newly at full time and none of them gapping out (5092 on 26 Nov 2026: Werribee Street
+            # [NW] served by A, newly full in 14 of 14 cycles, and by a phase full most weeks)
             sat = po_mod.saturated(po, rules, phs)
-            if len(sat) != len(phs):
+            if not sat or po_mod.spare(po, rules, phs):
                 continue
             done.add(ph)
             group = [k for k, p in psets.items() if p == ph]
@@ -289,10 +291,10 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             more = any((vols.get(k) or {}).get("status") == ABNORMAL and (vols.get(k) or {}).get("direction") == "HIGH"
                        for k in group)
             n = po["now"]["phases"]
-            full = ", ".join(f"{x} {n[x]['full']} of {n[x]['cycles']}" for x in phs)
-            usual = ", ".join(f"{x} {100 * po['usual'][x]['full_share']:.0f}%" for x in phs)
+            full = ", ".join(f"{x} {n[x]['full']} of {n[x]['cycles']}" for x in sat)
+            usual = ", ".join(f"{x} {100 * po['usual'][x]['full_share']:.0f}%" for x in sat)
             add("phases_saturated", label,
-                f"{po_mod._ph(phs)[0].upper() + po_mod._ph(phs)[1:]}, serving {_and(group)}, ran their full time in "
+                f"{po_mod._ph(sat)[0].upper() + po_mod._ph(sat)[1:]}, serving {_and(group)}, ran their full time in "
                 f"every or nearly every cycle ({full}) against usually {usual}: the phases used all the time SCATS gave "
                 "them.",
                 f"SCATS History for {window} should show {po_mod._ph(phs)} running to their allotted time in each cycle; "

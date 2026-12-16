@@ -303,7 +303,8 @@ def validate(answer: dict | None, numbered: list[str], must: dict | None = None)
     for key, text, name in parts:
         n_s, n_w = size(text)
         max_s, max_w = LIMITS[key]
-        if n_s > max_s + 1 or n_w > max_w * 1.4:          # 85-87 words rejected at 4449 with 1.3 (4 Dec 2026)
+        tol = 1.6 if key == "what_the_data_show" else 1.4    # 1.6 (16 Dec 2026): 101-111 words with the new facts
+        if n_s > max_s + 1 or n_w > max_w * tol:          # 85-87 words rejected at 4449 with 1.3 (4 Dec 2026)
             problems.append(f"{name} too long ({n_s} sentences, {n_w} words)")
     if len(answer.get("alternatives") or []) > 2:
         problems.append("more than 2 other readings")

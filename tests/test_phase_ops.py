@@ -75,6 +75,27 @@ class PhaseOpsTests(unittest.TestCase):
         keys = [x["key"] for x in patterns.find(s, ev, tt)]
         self.assertIn("queue_with_spare_green", keys)
 
+    def test_saturated_when_one_serving_phase_is_new_at_full_time(self):
+        """5092 on 26 Nov 2026: Werribee Street [NW] is served by A (newly full) and F (full most weeks too)."""
+        s, view = self.red(332)
+        view = {"quarters": ["20:00", "20:15"], "phases": {"Werribee Street [NW]": "A,F"}}
+        now = po.summary(cycles(14, [("A", 65, 40), ("F", 13, 13)]), po.DEFAULTS)
+        c = {"available": True, "now": now, "weeks": 3,
+             "usual": {"A": {"full_share": 0.1, "gapped_share": 0.9, "green": 32, "allotted": 55},
+                       "F": {"full_share": 0.8, "gapped_share": 0.2, "green": 9, "allotted": 11}}}
+        ev = d001.evidence(s, {"local": "p"}, road={"phase_ops": c})
+        from diagnostics import patterns
+        ev["quarter_view"] = view
+        p = [x for x in patterns.find(s, ev) if x["key"] == "phases_saturated"][0]
+        self.assertTrue(p["fact"].startswith("Phase A, serving Werribee Street [NW], ran their full time"))
+
+    def test_a_falling_volume_beside_rising_green_is_not_a_contradiction(self):
+        s, _ = self.red(332)
+        ev = d001.evidence(s, {"local": "p"})
+        text = "Werribee Street [NW] volume fell as green rose, while its queue worsened."
+        self.assertEqual(d001.contradictions({"diagnosis": text}, ev), [])
+        self.assertTrue(d001.contradictions({"diagnosis": "Werribee Street [NW] volume rose sharply."}, ev))
+
     def test_no_phase_records_say_nothing(self):
         self.assertIsNone(po.sentence({"available": False, "reason": "no phase records in this source"}))
         self.assertIn("not available for this period", po.sentence({"available": False, "reason": "no phase records for this period"}))

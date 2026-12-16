@@ -238,9 +238,11 @@ def contradictions(answer: dict, ev: dict) -> list[str]:
     diagnosis = str(answer.get("diagnosis") or "")
     wrong = {"LOW": r"\b(rose|rises|risen|increased|increases|increasing|rising)\b",
              "HIGH": r"\b(fell|falls|fallen|decreased|decreases|decreasing|dropped|falling)\b"}
+    # read by sub-clause (5092 on 26 Nov 2026: "Werribee Street [NW] volume fell as green rose" was taken as "rose")
+    parts = re.split(r"[.;:,]|\b(?:while|whereas|but|as|and|yet)\b", diagnosis)
     for a in (ev.get("traffic") or {}).get("abnormal_approaches") or []:
-        for clause in re.split(r"[.;:]", diagnosis):
-            if a["approach"] in clause and "volume" in clause.lower() and re.search(wrong[a["direction"]], clause):
+        for clause in parts:
+            if clause and a["approach"] in clause and "volume" in clause.lower() and re.search(wrong[a["direction"]], clause):
                 problems.append(f"says the volume of {a['approach']} {'rose' if a['direction'] == 'LOW' else 'fell'}; "
                                 f"it is {'lower' if a['direction'] == 'LOW' else 'higher'} than usual")
                 break

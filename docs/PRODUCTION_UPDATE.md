@@ -606,3 +606,11 @@ of 13 cycles, and so did D, E and F.
   to review its split, maximum times and cycle limit; `queue_with_spare_green` (an approach with a worse queue or a green
   failure whose phases still gapped out in most cycles; the check looks downstream first).
 - `rules.json` "phase_ops": `slack_s` 1.5, `min_cycles` 5, `full_share` 0.9, `usual_full_max` 0.5, `gapped_share` 0.5.
+
+Follow-up (run of 16 Dec 2026 14:03, 12 chosen sites, 14 Red reports): phase records with usual weeks were read for all
+14, but `phases_saturated` never fired: it needed every phase serving the approach to be newly at full time, and an
+approach is often also served by a phase that runs full most weeks (5092: Werribee Street [NW], phase A full in 14 of 14
+cycles against 10% usually). It now needs one serving phase newly at full time and none of them gapping out in most
+cycles; 4881 (phases full every week) still gives none. Two LLM answers were rejected wrongly: the volume check read
+"Werribee Street [NW] volume fell as green rose" as a rise (it now reads each sub-clause), and What the data show ran to
+101-111 words with the new facts (its tolerance is now 1.6 times 70 words).
