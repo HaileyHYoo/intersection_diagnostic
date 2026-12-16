@@ -565,6 +565,22 @@ def cmd_coordination_check(args):
         print("  Saved:", path)
 
 
+def cmd_phase_dump(args):
+    """Every scats/site_phase and site_signal_group record of sites in a period, with phase runs (CSV)."""
+    from diagnostics.local import phase_dump
+    from diagnostics.settings import Settings
+    from diagnostics.sources.live import LiveSource
+    from diagnostics.timewin import period_ending
+    settings = Settings()
+    source = LiveSource(settings)
+    period = period_ending(args.end, settings.rules)
+    for site in args.site:
+        text, paths = phase_dump.dump(source, settings, site, period, args.out_dir)
+        print(text)
+        for p in paths:
+            print("  Saved:", p)
+
+
 def cmd_tomtom_check(args):
     """What TomTom data a site has now and in its reference weeks (delay, site KPIs, queue, link speed)."""
     from diagnostics.local import tomtom_check
@@ -870,6 +886,12 @@ def main(argv=None) -> int:
     p.add_argument("--end", required=True, help="period end, e.g. 2026-11-26T08:30")
     p.add_argument("--out-dir", default="out/coordination_check")
     p.set_defaults(func=cmd_coordination_check)
+
+    p = sub.add_parser("phase-dump", help="scats site_phase / site_signal_group records of a site in a period (CSV)")
+    p.add_argument("--site", nargs="+", required=True)
+    p.add_argument("--end", required=True, help="period end, e.g. 2026-11-26T08:30")
+    p.add_argument("--out-dir", default=str(ROOT / "out"))
+    p.set_defaults(func=cmd_phase_dump)
 
     p = sub.add_parser("measure-check", help="unused SCATS measurements: tag/field keys and a site's records")
     p.add_argument("--site", nargs="+", required=True)
