@@ -575,6 +575,9 @@ def cmd_scats_s3(args):
             print("buckets these keys can see:", ", ".join(scats_s3.buckets(c)) or "(none)")
         except Exception as exc:  # noqa: BLE001 - some stores refuse to list buckets
             print(f"listing buckets refused: {type(exc).__name__}: {str(exc)[:200]}")
+    if args.periods:
+        _scats_periods(args, cfg, c)
+        return
     if args.days:
         for pre in [c["prefix"]["subsystem_status"], c["prefix"]["strategic_monitor"]]:
             if not pre:
@@ -677,6 +680,71 @@ def cmd_scats_s3(args):
             build = sf.build if kind == "subsystem_status" else sf.sm_build
             for day, fs in sorted(by_day.items()):
                 print(f"  {day} index:", build(cfg, day, fs, progress=_progress(f"  {day} {kind}")))
+
+
+def _scats_periods(args, cfg, c):
+    """The periods of some months that the store covers in both folders (and how many reference weeks it covers):
+    a ready --end list for rank / audit-reports / green-failure-scan."""
+    from zoneinfo import ZoneInfo
+    from diagnostics import scats_s3
+    from diagnostics.settings import Settings
+    from diagnostics.timewin import period_ending, reference_periods
+    rules = Settings().rules
+    zone = ZoneInfo(cfg["timestamp_zone"])
+    pre = {k: c["prefix"][k] for k in ("subsystem_status", "strategic_monitor") if c["prefix"][k]}
+    late = 15                                                          # strategic_monitor headers lag up to 14 min
+
+    def ok(p):
+        a = p.start.astimezone(zone).replace(tzinfo=None)
+        b = p.end.astimezone(zone).replace(tzinfo=None)
+        res = {}
+        if "subsystem_status" in pre:
+            res["subsystem_status"] = scats_s3.covered(c, pre["subsystem_status"], a - timedelta(minutes=cfg["minutes_before"]),
+                                                       b + timedelta(minutes=cfg["minutes_after"]))
+        if "strategic_monitor" in pre:
+            res["strategic_monitor"] = scats_s3.covered(c, pre["strategic_monitor"], a, b + timedelta(minutes=late))
+        return res
+
+    rows, good = [], []
+    for month in args.periods:
+        y, m = map(int, month.split("-"))
+        d = date(y, m, 1)
+        while d.month == m:
+            if args.weekdays_only and d.weekday() >= 5:
+                d += timedelta(days=1)
+                continue
+            for hhmm in args.at:
+                end = f"{d.isoformat()}T{hhmm}"
+                try:
+                    p = period_ending(end, rules)
+                except ValueError:
+                    continue
+                if p.end > datetime.now(zone):
+                    continue
+                now = ok(p)
+                if not all(now.values()):
+                    continue
+                refs = reference_periods(p, rules)[0]
+                ref_ok = sum(all(ok(r).values()) for r in refs)
+                rows.append((end, d.strftime("%a"), ref_ok, len(refs)))
+                if ref_ok >= args.min_refs:
+                    good.append(end)
+            d += timedelta(days=1)
+    print(f"periods covered by {' and '.join(pre)} (window with no gap over 5 min):")
+    for end, wd, r, n in rows:
+        print(f"    {end} {wd}: reference weeks covered {r}/{n}" + ("" if r >= args.min_refs else
+                                                                         f"  (fewer than {args.min_refs}: no usual)"))
+    if not rows:
+        print("    none")
+    out = Path(args.out_dir) / "scats_s3"
+    out.mkdir(parents=True, exist_ok=True)
+    label = {"08:30": "AM", "12:30": "Mid", "17:30": "PM", "20:30": "Eve"}
+    ends = " ".join(f'"{date.fromisoformat(e[:10]):%a%d%b} {label.get(e[11:], e[11:])}={e}"' for e in good)
+    text = (f"# {len(good)} periods with the SCATS files and at least {args.min_refs} covered reference weeks\n"
+            f"python main.py --switches all rank --end {ends} --top 30\n\n"
+            f"python main.py --switches all green-failure-scan --end {ends}\n")
+    (out / "periods.txt").write_text(text, encoding="utf-8")
+    print(f"{len(good)} periods with at least {args.min_refs} covered reference weeks; commands saved:", out / "periods.txt")
 
 
 def cmd_coordination_check(args):
@@ -1029,6 +1097,12 @@ def main(argv=None) -> int:
                    help="which months each folder holds (none: every top folder), with the first and last file")
     p.add_argument("--since", default="2025-01", help="first month checked by --range (YYYY-MM)")
     p.add_argument("--days", metavar="YYYY-MM", help="files per day of a month in both folders, with gaps")
+    p.add_argument("--periods", nargs="+", metavar="YYYY-MM",
+                   help="the periods of these months that both folders cover, with their reference weeks; writes "
+                        "out/scats_s3/periods.txt with ready rank / green-failure-scan commands")
+    p.add_argument("--at", nargs="+", default=["08:30", "12:30", "17:30", "20:30"], help="period ends checked")
+    p.add_argument("--min-refs", type=int, default=2, help="covered reference weeks needed (default 2)")
+    p.add_argument("--weekdays-only", action="store_true", help="leave out Saturdays and Sundays")
     p.add_argument("--bucket", help="another bucket at the same endpoint, for this run")
     p.add_argument("--buckets", action="store_true", help="the buckets these credentials can see")
     p.add_argument("--endpoint", help='the store for this run: a URL, or "aws" for plain AWS S3 (default: unimelb)')

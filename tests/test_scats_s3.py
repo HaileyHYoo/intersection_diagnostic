@@ -199,3 +199,17 @@ def test_day_counts_show_missing_days_and_gaps():
     r = scats_s3.day_counts({**scats_s3.DEFAULTS, "bucket": "b"}, "subsystem-status", "2026-12", s3=FakeS3(objs))
     assert len(r) == 31 and r["2026-12-02"][0] == 0
     assert r["2026-12-01"][:3] == (2, "00:00:43", "23:59:10") and r["2026-12-03"][3] == 960
+
+
+def test_covered_window_needs_no_long_gap():
+    objs = {f"subsystem-status/2026-12-14 {h:02d}-{m:02d}-30.json": b"" for h in range(7, 9) for m in range(60)}
+    del objs["subsystem-status/2026-12-14 08-10-30.json"]
+    c = {**scats_s3.DEFAULTS, "bucket": "b"}
+    scats_s3._times.clear()
+    f = FakeS3(objs)
+    assert scats_s3.covered(c, "subsystem-status", datetime(2026, 12, 14, 7, 44), datetime(2026, 12, 14, 8, 32), s3=f)
+    for k in [f"subsystem-status/2026-12-14 08-{m:02d}-30.json" for m in range(11, 20)]:
+        del objs[k]
+    scats_s3._times.clear()
+    assert not scats_s3.covered(c, "subsystem-status", datetime(2026, 12, 14, 7, 44), datetime(2026, 12, 14, 8, 32), s3=f)
+    assert not scats_s3.covered(c, "subsystem-status", datetime(2026, 12, 14, 17, 0), datetime(2026, 12, 14, 17, 30), s3=f)

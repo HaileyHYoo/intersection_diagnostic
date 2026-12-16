@@ -495,3 +495,39 @@ def day_counts(c: dict, prefix: str, month: str, s3=None) -> dict:
             out[d.isoformat()] = (0, "", "", 24 * 60)
         d += timedelta(days=1)
     return out
+
+
+_times: dict = {}           # (bucket, prefix, day) -> sorted minutes of the day with a file
+
+
+def day_minutes(c: dict, prefix: str, day: date, s3=None) -> list[float]:
+    """Sorted times (minutes of the local day) of the files of one day in a flat folder."""
+    memo = (c["bucket"], prefix, day)
+    if memo not in _times:
+        names = [k.rsplit("/", 1)[-1] for k in _keys(client(c, s3), c["bucket"], f"{prefix.strip('/')}/{day.isoformat()}")]
+        out = []
+        for n in names:
+            try:
+                out.append(int(n[11:13]) * 60 + int(n[14:16]) + int(n[17:19]) / 60)
+            except (ValueError, IndexError):
+                pass
+        _times[memo] = sorted(out)
+    return _times[memo]
+
+
+def covered(c: dict, prefix: str, start_local: datetime, end_local: datetime, max_gap: float = 5.0, s3=None) -> bool:
+    """Whether the folder has files across a window (naive local times) with no gap over max_gap minutes."""
+    pts = []
+    d = start_local.date()
+    while d <= end_local.date():
+        base = (d - start_local.date()).days * 1440
+        pts += [base + m for m in day_minutes(c, prefix, d, s3)]
+        d += timedelta(days=1)
+    a = start_local.hour * 60 + start_local.minute + start_local.second / 60
+    b = a + (end_local - start_local).total_seconds() / 60
+    inside = [m for m in pts if a - max_gap <= m <= b + max_gap]
+    if not inside:
+        return False
+    edges = [a] + [m for m in inside if a <= m <= b] + [b]
+    near = min(abs(m - a) for m in inside) <= max_gap and min(abs(m - b) for m in inside) <= max_gap
+    return near and max(y - x for x, y in zip(edges, edges[1:])) <= max_gap
