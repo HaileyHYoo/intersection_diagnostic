@@ -156,7 +156,8 @@ def context(settings_obj, membership: dict | None, period, reference: bool = Tru
     if not membership:
         return {"available": False, "configured": False, "reason": "the site is not in a subsystem"}
     if not sf.available(cfg, "subsystem_status"):
-        return {"available": False, "configured": False, "reason": "no subsystem_status folder is configured"}
+        return {"available": False, "configured": False,
+                "reason": "no subsystem_status folder or store prefix is configured"}
     zone = ZoneInfo(cfg["timestamp_zone"])
     valid = int(cfg["state_valid_minutes"] * 60)
     region, sub = int(membership["region_no"]), int(membership["subsystem"])
@@ -171,7 +172,9 @@ def context(settings_obj, membership: dict | None, period, reference: bool = Tru
     now, seg = read(period)
     if now is None:
         part = (summary(seg["rows"], period.start, period.end, zone, valid) if seg["rows"] else None) or {}
-        why = ("no subsystem_status files for this period" if not seg["files"] else
+        err = (sf.LAST_FETCH.get("subsystem_status") or {}).get("error")
+        why = (f"no subsystem_status files for this period (store: {err})" if not seg["files"] and err else
+               "no subsystem_status files for this period" if not seg["files"] else
                f"{seg['missing']} of {seg['files']} files not indexed" if seg["missing"] else
                f"the files cover {part['coverage'] * 100:.0f}% of the period" if part else
                "the subsystem is not in the files for this period")

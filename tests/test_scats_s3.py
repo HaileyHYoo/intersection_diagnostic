@@ -1,0 +1,79 @@
+"""SCATS minute files from the object store: listing a day, downloading a period into the cache, local fallback."""
+import io
+from datetime import date, datetime
+
+from diagnostics import scats_files as sf
+from diagnostics import scats_s3
+
+
+class FakeS3:
+    def __init__(self, objects):
+        self.objects = objects            # key -> bytes
+        self.downloads = []
+
+    def list_objects_v2(self, Bucket, Prefix, Delimiter=None, ContinuationToken=None):
+        keys = sorted(k for k in self.objects if k.startswith(Prefix))
+        if Delimiter:
+            dirs, files = set(), []
+            for k in keys:
+                rest = k[len(Prefix):]
+                if Delimiter in rest:
+                    dirs.add(Prefix + rest.split(Delimiter)[0] + Delimiter)
+                else:
+                    files.append(k)
+            return {"CommonPrefixes": [{"Prefix": d} for d in sorted(dirs)], "Contents": [{"Key": k} for k in files]}
+        return {"Contents": [{"Key": k} for k in keys]}
+
+    def download_file(self, bucket, key, dest):
+        self.downloads.append(key)
+        with open(dest, "wb") as f:
+            f.write(self.objects[key])
+
+
+def _cfg(tmp_path, monkeypatch, local=""):
+    monkeypatch.setenv("SCATS_S3_SUBSYSTEM_STATUS_PREFIX", "scats/subsystem_status")
+    monkeypatch.delenv("SCATS_S3_STRATEGIC_MONITOR_PREFIX", raising=False)
+    monkeypatch.setenv("SCATS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCATS_INDEX_DIR", str(tmp_path / "index"))
+    if local:
+        monkeypatch.setenv("SCATS_SUBSYSTEM_STATUS_DIR", local)
+    else:
+        monkeypatch.delenv("SCATS_SUBSYSTEM_STATUS_DIR", raising=False)
+    scats_s3._day_keys.clear()
+    return sf.config({})
+
+
+def test_period_downloaded_into_cache(tmp_path, monkeypatch):
+    objs = {f"scats/subsystem_status/2026-12-08/2026-12-08 08-{m:02d}-50.json": b"[]" for m in range(0, 40)}
+    objs["scats/subsystem_status/2026-12-08/readme.txt"] = b""
+    fake = FakeS3(objs)
+    monkeypatch.setattr(scats_s3, "client", lambda c, s3=None: fake)
+    cfg = _cfg(tmp_path, monkeypatch)
+    assert sf.available(cfg, "subsystem_status") and not sf.available(cfg, "strategic_monitor")
+    files = sf.files_between(cfg, "subsystem_status", datetime(2026, 12, 8, 8, 10), datetime(2026, 12, 8, 8, 20))
+    assert len(files) == 10 and len(fake.downloads) == 10
+    assert sf.LAST_FETCH["subsystem_status"] == {"found": 10, "downloaded": 10, "error": None}
+    sf.files_between(cfg, "subsystem_status", datetime(2026, 12, 8, 8, 10), datetime(2026, 12, 8, 8, 20))
+    assert len(fake.downloads) == 10                     # cached: not downloaded again
+
+
+def test_date_folder_found_by_name(tmp_path, monkeypatch):
+    fake = FakeS3({"scats/subsystem_status/subsystem_status_2026-12-08/2026-12-08_08-05-00.json.gz": b""})
+    monkeypatch.setattr(scats_s3, "client", lambda c, s3=None: fake)
+    cfg = _cfg(tmp_path, monkeypatch)
+    keys = scats_s3.day_keys(scats_s3.config(cfg), "subsystem_status", date(2026, 12, 8),
+                             lambda n: sf._stamp(n, cfg["file_name"]))
+    assert [k for _, k in keys] == ["scats/subsystem_status/subsystem_status_2026-12-08/2026-12-08_08-05-00.json.gz"]
+
+
+def test_store_error_falls_back_to_local(tmp_path, monkeypatch):
+    local = tmp_path / "local" / "subsystem_status_2026-11-26"
+    local.mkdir(parents=True)
+    (local / "2026-11-26 08-05-50.json").write_text("[]")
+
+    def broken(c, s3=None):
+        raise RuntimeError("no credentials")
+    monkeypatch.setattr(scats_s3, "client", broken)
+    cfg = _cfg(tmp_path, monkeypatch, local=str(tmp_path / "local"))
+    files = sf.files_between(cfg, "subsystem_status", datetime(2026, 11, 26, 8, 0), datetime(2026, 11, 26, 8, 10))
+    assert len(files) == 1 and "no credentials" in sf.LAST_FETCH["subsystem_status"]["error"]

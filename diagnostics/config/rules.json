@@ -177,7 +177,17 @@
     "minutes_before": 16,
     "minutes_after": 2,
     "state_valid_minutes": 15,
-    "sa_detector_file": ""
+    "sa_detector_file": "",
+    "s3": {
+      "note": "The same object store as the chatbot's operational sheets (scats_s3.py, 16 Dec 2026). A kind is read from the store only when its prefix is set (here or SCATS_S3_SUBSYSTEM_STATUS_PREFIX / SCATS_S3_STRATEGIC_MONITOR_PREFIX); the minutes a report needs are downloaded once into cache_dir (SCATS_CACHE_DIR; empty: scats_cache next to the index) and the local folders above stay the fallback. bucket / endpoint_url / region follow SCATS_S3_*, else the chatbot's OPERATIONAL_SHEET_S3_*. Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. main.py scats-s3 --list shows the bucket's folders.",
+      "bucket": "4320-aimes-ecosystem",
+      "endpoint_url": "https://objects.storage.unimelb.edu.au",
+      "region": "ap-southeast-2",
+      "prefix": {"subsystem_status": "", "strategic_monitor": ""},
+      "day_folder": "{date}",
+      "cache_dir": "",
+      "workers": 16
+    }
   },
   "coordination": {
     "note": "The subsystem's control state in the D001 report, from the subsystem_status files (coordination.py, 7 Dec 2026): marriage, link and subsystem plan, applied offset, nominal cycle, locked or fixed-time flags and operator-applied values. Shares are of the 30 minutes. min_coverage: the share of the period the files must cover. married_change: the change of the married share against usual that is reported. offset_change_s: the change of the applied offset against usual. locked_share: the share of the period a lock or fixed-time flag must hold. Supplementary only: the screening category does not use it.",

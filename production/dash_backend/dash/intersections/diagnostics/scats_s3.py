@@ -1,0 +1,190 @@
+"""SCATS minute files read from the same object store as the chatbot (16 Dec 2026).
+
+The chatbot reads its operational sheets from an S3-compatible bucket (default 4320-aimes-ecosystem on
+objects.storage.unimelb.edu.au, credentials AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY), with a local folder as the
+fallback. The subsystem_status and strategic_monitor minute files are read from the same store: the minutes a report
+needs are downloaded once into a local cache folder (the day-folder layout scats_files.py already reads), and the
+local folder stays the fallback when the store is not configured or cannot be reached.
+
+Configuration (the environment wins over rules.json "scats_files"."s3"):
+
+    SCATS_S3_BUCKET                      default: OPERATIONAL_SHEET_S3_BUCKET, else 4320-aimes-ecosystem
+    SCATS_S3_ENDPOINT_URL                default: OPERATIONAL_SHEET_S3_ENDPOINT_URL, else the unimelb endpoint
+    SCATS_S3_REGION                      default: OPERATIONAL_SHEET_S3_REGION, else ap-southeast-2
+    SCATS_S3_SUBSYSTEM_STATUS_PREFIX     the folder of the subsystem_status files in the bucket
+    SCATS_S3_STRATEGIC_MONITOR_PREFIX    the folder of the strategic_monitor files in the bucket
+    SCATS_CACHE_DIR                      where downloaded files are kept (default: scats_cache next to the index)
+
+A kind is read from the store only when its prefix is set. Under the prefix the code looks for the day by
+"day_folder" ({date} = YYYY-MM-DD), else any folder whose name holds the date, else file names holding the date.
+main.py scats-s3 --list shows the bucket's folders, to find the prefixes.
+"""
+from __future__ import annotations
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+DEFAULTS = {
+    "bucket": "4320-aimes-ecosystem",
+    "endpoint_url": "https://objects.storage.unimelb.edu.au",
+    "region": "ap-southeast-2",
+    "prefix": {"subsystem_status": "", "strategic_monitor": ""},
+    "day_folder": "{date}",
+    "cache_dir": "",
+    "workers": 16,
+}
+ENV_PREFIX = {"subsystem_status": "SCATS_S3_SUBSYSTEM_STATUS_PREFIX",
+              "strategic_monitor": "SCATS_S3_STRATEGIC_MONITOR_PREFIX"}
+CACHE_FOLDER = {"subsystem_status": "subsystem_status_{date}", "strategic_monitor": "strategic-monitor_{date}"}
+
+_clients: dict = {}
+_day_keys: dict = {}          # (bucket, prefix, day) -> [(local time, key)], listed once per run
+
+
+def _env(*names, default=""):
+    for n in names:
+        if os.environ.get(n):
+            return os.environ[n]
+    return default
+
+
+def config(scats_cfg: dict) -> dict:
+    """The store settings from scats_files' config (rules.json scats_files.s3) and the environment."""
+    raw = (scats_cfg or {}).get("s3") or {}
+    c = {**DEFAULTS, **raw, "prefix": {**DEFAULTS["prefix"], **(raw.get("prefix") or {})}}
+    c["bucket"] = _env("SCATS_S3_BUCKET", "OPERATIONAL_SHEET_S3_BUCKET", "SITE_GRAPHICS_S3_BUCKET", default=c["bucket"])
+    c["endpoint_url"] = _env("SCATS_S3_ENDPOINT_URL", "OPERATIONAL_SHEET_S3_ENDPOINT_URL",
+                             "SITE_GRAPHICS_S3_ENDPOINT_URL", default=c["endpoint_url"])
+    c["region"] = _env("SCATS_S3_REGION", "OPERATIONAL_SHEET_S3_REGION", "SITE_GRAPHICS_S3_REGION",
+                       default=c["region"])
+    for kind, var in ENV_PREFIX.items():
+        if os.environ.get(var):
+            c["prefix"][kind] = os.environ[var]
+        c["prefix"][kind] = (c["prefix"][kind] or "").strip("/")
+    c["cache_dir"] = (os.environ.get("SCATS_CACHE_DIR") or c.get("cache_dir")
+                      or str(Path(scats_cfg.get("index_dir") or "scats_index").resolve().parent / "scats_cache"))
+    return c
+
+
+def enabled(scats_cfg: dict, kind: str) -> bool:
+    c = config(scats_cfg)
+    return bool(c["bucket"] and c["prefix"].get(kind))
+
+
+def cache_root(scats_cfg: dict, kind: str) -> Path:
+    return Path(config(scats_cfg)["cache_dir"]) / kind
+
+
+def client(c: dict, s3=None):
+    if s3 is not None:
+        return s3
+    key = (c["endpoint_url"], c["region"])
+    if key not in _clients:
+        import boto3                                                  # only needed when the store is used
+        kw = {"region_name": c["region"] or None}
+        if c["endpoint_url"]:
+            kw["endpoint_url"] = c["endpoint_url"]
+        _clients[key] = boto3.client("s3", **kw)
+    return _clients[key]
+
+
+def folders(c: dict, prefix: str = "", s3=None) -> tuple[list[str], list[str]]:
+    """(sub-folders, first object keys) directly under a prefix: to find where the files are."""
+    cl = client(c, s3)
+    p = f"{prefix.strip('/')}/" if prefix.strip("/") else ""
+    dirs, keys, token = [], [], None
+    while True:
+        kw = {"Bucket": c["bucket"], "Prefix": p, "Delimiter": "/"}
+        if token:
+            kw["ContinuationToken"] = token
+        page = cl.list_objects_v2(**kw)
+        dirs += [x["Prefix"] for x in page.get("CommonPrefixes", [])]
+        keys += [x["Key"] for x in page.get("Contents", [])][:20 - len(keys)]
+        if not page.get("IsTruncated") or len(dirs) > 2000:
+            return dirs, keys
+        token = page["NextContinuationToken"]
+
+
+def _keys(cl, bucket: str, prefix: str) -> list[str]:
+    out, token = [], None
+    while True:
+        kw = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            kw["ContinuationToken"] = token
+        page = cl.list_objects_v2(**kw)
+        out += [x["Key"] for x in page.get("Contents", [])]
+        if not page.get("IsTruncated"):
+            return out
+        token = page["NextContinuationToken"]
+
+
+def _is_file(key: str) -> bool:
+    k = key.lower()
+    return k.endswith(".json") or k.endswith(".json.gz")
+
+
+def day_keys(c: dict, kind: str, day: date, stamp, s3=None) -> list[tuple[datetime, str]]:
+    """[(local time from the name, key)] of one day of one kind in the store."""
+    prefix = c["prefix"][kind]
+    memo = (c["bucket"], prefix, day)
+    if memo in _day_keys:
+        return _day_keys[memo]
+    cl = client(c, s3)
+    iso = day.isoformat()
+    keys = []
+    if c.get("day_folder"):
+        keys = _keys(cl, c["bucket"], f"{prefix}/{c['day_folder'].format(date=iso)}/")
+    if not keys:                                                      # a folder whose name holds the date
+        dirs, _ = folders(c, prefix, s3)
+        for d in dirs:
+            name = d.rstrip("/").rsplit("/", 1)[-1]
+            if iso in name or iso.replace("-", "") in name:
+                keys += _keys(cl, c["bucket"], d)
+    if not keys:                                                      # files directly under the prefix
+        keys = _keys(cl, c["bucket"], f"{prefix}/{iso}")
+    out = []
+    for k in keys:
+        if _is_file(k):
+            t = stamp(k.rsplit("/", 1)[-1])
+            if t is not None and t.date() == day:
+                out.append((t, k))
+    _day_keys[memo] = sorted(out)
+    return _day_keys[memo]
+
+
+def fetch(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetime, stamp, s3=None) -> dict:
+    """Download the files named between two naive local times that are not in the cache yet.
+    {"found": n in the store, "downloaded": n, "error": text or None}. Errors are returned, not raised: the local
+    files (if any) are read as before."""
+    c = config(scats_cfg)
+    out = {"found": 0, "downloaded": 0, "error": None}
+    try:
+        cl = client(c, s3)
+        todo = []
+        d = start_local.date()
+        while d <= end_local.date():
+            folder = cache_root(scats_cfg, kind) / CACHE_FOLDER[kind].format(date=d.isoformat())
+            for t, k in day_keys(c, kind, d, stamp, s3):
+                if start_local <= t <= end_local:
+                    out["found"] += 1
+                    dest = folder / k.rsplit("/", 1)[-1]
+                    if not dest.exists():
+                        todo.append((k, dest))
+            d += timedelta(days=1)
+
+        def get(item):
+            k, dest = item
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_name(dest.name + ".part")
+            cl.download_file(c["bucket"], k, str(tmp))
+            tmp.replace(dest)
+
+        if todo:
+            with ThreadPoolExecutor(max_workers=max(1, int(c["workers"]))) as pool:
+                list(pool.map(get, todo))
+        out["downloaded"] = len(todo)
+    except Exception as exc:  # noqa: BLE001 - the store is optional: report and read what is local
+        out["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    return out

@@ -83,7 +83,7 @@ class FilesTests(Base):
         self.assertEqual((c["available"], c["reason"]), (False, "no subsystem_status files for this period"))
         with mock.patch.dict(os.environ, {"SCATS_SUBSYSTEM_STATUS_DIR": str(self.root / "missing")}):
             c = co.context(self.settings, self.member, self.period)
-        self.assertEqual(c["reason"], "no subsystem_status folder is configured")
+        self.assertEqual(c["reason"], "no subsystem_status folder or store prefix is configured")
         self.assertEqual(co.context(self.settings, None, self.period)["reason"], "the site is not in a subsystem")
         self.assertIsNone(co.sentence(c))                    # not set up: nothing in the report
         c = co.context(self.settings, self.member, self.period)

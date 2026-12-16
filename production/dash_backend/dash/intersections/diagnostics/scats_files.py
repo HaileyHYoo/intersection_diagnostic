@@ -30,6 +30,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import scats_s3
+
 KINDS = ("subsystem_status", "strategic_monitor")
 DEFAULTS = {
     "subsystem_status_dir": "",
@@ -111,22 +113,37 @@ KEYWORD = {"subsystem_status": "subsystem", "strategic_monitor": "strategic"}
 STAMP = re.compile(r"(\d{4})-(\d{2})-(\d{2})[_T ](\d{2})[-_:.]?(\d{2})[-_:.]?(\d{2})")
 
 
+def roots(cfg: dict, kind: str) -> list[Path]:
+    """Where day folders are looked for: the cache of files downloaded from the store (scats_s3.py) first, then the
+    local folder (the fallback)."""
+    out = []
+    if scats_s3.enabled(cfg, kind):
+        c = scats_s3.cache_root(cfg, kind)
+        c.mkdir(parents=True, exist_ok=True)
+        out.append(c)
+    base = root(cfg, kind)
+    if base is not None:
+        out.append(base)
+    return out
+
+
 def day_dir(cfg: dict, kind: str, day: date) -> Path | None:
     """The day folder: the configured name, else a folder under the root whose name holds the date and the kind
-    ("subsystem" / "strategic", any case; seen: folders unpacked inside a folder of the same name)."""
-    base = root(cfg, kind)
-    if base is None:
-        return None
-    name = cfg["day_folder"].get(kind, "")
-    if not name:
-        return base
-    p = base / name.format(date=day.isoformat())
-    if p.is_dir():
-        return p
-    key = KEYWORD[kind]
-    for q in sorted(base.iterdir()):
-        if q.is_dir() and day.isoformat() in q.name and key in q.name.lower().replace("-", "_"):
-            return q
+    ("subsystem" / "strategic", any case; seen: folders unpacked inside a folder of the same name). The store's
+    cache is looked at first, then the local folder."""
+    for base in roots(cfg, kind):
+        name = cfg["day_folder"].get(kind, "")
+        if base != root(cfg, kind):
+            name = scats_s3.CACHE_FOLDER[kind]
+        if not name:
+            return base
+        p = base / name.format(date=day.isoformat())
+        if p.is_dir() and any(p.iterdir()):
+            return p
+        key = KEYWORD[kind]
+        for q in sorted(base.iterdir()):
+            if q.is_dir() and day.isoformat() in q.name and key in q.name.lower().replace("-", "_"):
+                return q
     return None
 
 
@@ -169,6 +186,17 @@ def check(cfg: dict, kind: str, day: date) -> dict:
     base = cfg.get(f"{kind}_dir") or ""
     out = {"kind": kind, "root": base, "root_exists": bool(base) and Path(base).is_dir(), "day_folder": None,
            "files": 0, "first": None, "last": None, "unread_names": [], "folders_under_root": []}
+    if scats_s3.enabled(cfg, kind):
+        c = scats_s3.config(cfg)
+        out["store"] = f"s3://{c['bucket']}/{c['prefix'][kind]} ({c['endpoint_url']})"
+        out["cache"] = str(scats_s3.cache_root(cfg, kind))
+        try:
+            keys = scats_s3.day_keys(c, kind, day, lambda name: _stamp(name, cfg["file_name"]))
+            out["store_files"] = len(keys)
+            out["store_first"] = keys[0][1] if keys else None
+            out["store_last"] = keys[-1][1] if keys else None
+        except Exception as exc:  # noqa: BLE001
+            out["store_error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
     if out["root_exists"]:
         out["folders_under_root"] = sorted(q.name for q in Path(base).iterdir() if q.is_dir())[:20]
     folder = day_dir(cfg, kind, day)
@@ -182,8 +210,15 @@ def check(cfg: dict, kind: str, day: date) -> dict:
     return out
 
 
+LAST_FETCH: dict = {}       # kind -> the last scats_s3.fetch result (for messages)
+
+
 def files_between(cfg: dict, kind: str, start_local: datetime, end_local: datetime) -> list[tuple[datetime, Path]]:
-    """The files named between two naive local times (the day folders of both ends)."""
+    """The files named between two naive local times (the day folders of both ends). With the store configured, the
+    missing minutes are downloaded into the cache first."""
+    if scats_s3.enabled(cfg, kind):
+        LAST_FETCH[kind] = scats_s3.fetch(cfg, kind, start_local, end_local,
+                                          lambda name: _stamp(name, cfg["file_name"]))
     days = {start_local.date() + timedelta(days=i) for i in range((end_local.date() - start_local.date()).days + 1)}
     out = []
     for d in sorted(days):
@@ -192,7 +227,7 @@ def files_between(cfg: dict, kind: str, start_local: datetime, end_local: dateti
 
 
 def available(cfg: dict, kind: str) -> bool:
-    return root(cfg, kind) is not None
+    return scats_s3.enabled(cfg, kind) or root(cfg, kind) is not None
 
 
 # ------------------------------------------------------------------ records

@@ -529,15 +529,57 @@ def cmd_scats_index(args):
     from diagnostics.settings import Settings
     cfg = sf.config(Settings().rules)
     if not sf.available(cfg, "subsystem_status") and not sf.available(cfg, "strategic_monitor"):
-        raise SystemExit("No SCATS folder: set SCATS_SUBSYSTEM_STATUS_DIR / SCATS_STRATEGIC_MONITOR_DIR or rules.json "
+        raise SystemExit("No SCATS folder: set SCATS_SUBSYSTEM_STATUS_DIR / SCATS_STRATEGIC_MONITOR_DIR, the store "
+                         "prefixes SCATS_S3_SUBSYSTEM_STATUS_PREFIX / SCATS_S3_STRATEGIC_MONITOR_PREFIX, or rules.json "
                          "scats_files.")
     day, last = date.fromisoformat(args.date), date.fromisoformat(args.to or args.date)
     while day <= last:
+        a, b = datetime.combine(day, datetime.min.time()), datetime.combine(day, datetime.max.time())
+        for kind in sf.KINDS:
+            if sf.scats_s3.enabled(cfg, kind):                       # download the day from the store first
+                sf.files_between(cfg, kind, a, b)
+                print(day, kind, "store:", sf.LAST_FETCH.get(kind))
         if sf.available(cfg, "subsystem_status"):
             print(day, sf.build(cfg, day, progress=_progress(str(day))), "->", sf.index_file(cfg, day))
         if sf.available(cfg, "strategic_monitor"):
             print(day, sf.sm_build(cfg, day, progress=_progress(f"{day} strategic")), "->", sf.sm_index_file(cfg, day))
         day += timedelta(days=1)
+
+
+def cmd_scats_s3(args):
+    """The SCATS minute files in the chatbot's object store: list folders (to find the prefixes) or download a
+    period's files into the cache."""
+    from diagnostics import scats_files as sf
+    from diagnostics import scats_s3
+    from diagnostics.settings import Settings
+    cfg = sf.config(Settings().rules)
+    c = scats_s3.config(cfg)
+    print(f"store: s3://{c['bucket']} at {c['endpoint_url'] or 'AWS'} (region {c['region']})")
+    for kind in sf.KINDS:
+        print(f"  {kind}: prefix {c['prefix'][kind] or '(not set)'}; cache {scats_s3.cache_root(cfg, kind)}")
+    if args.list is not None:
+        dirs, keys = scats_s3.folders(c, args.list)
+        print(f"under '{args.list or '/'}': {len(dirs)} folders, first files {len(keys)}")
+        for d in dirs[:args.top]:
+            print("  [dir]", d)
+        if len(dirs) > args.top:
+            print(f"  ... {len(dirs) - args.top} more (last: {dirs[-1]})")
+        for k in keys:
+            print("  [file]", k)
+    from zoneinfo import ZoneInfo
+    from diagnostics.timewin import period_ending
+    rules = Settings().rules
+    for end in args.end or []:
+        p = period_ending(end, rules)
+        zone = ZoneInfo(cfg["timestamp_zone"])
+        a = p.start.astimezone(zone).replace(tzinfo=None) - timedelta(minutes=cfg["minutes_before"])
+        b = p.end.astimezone(zone).replace(tzinfo=None) + timedelta(minutes=16)
+        for kind in sf.KINDS:
+            if not scats_s3.enabled(cfg, kind):
+                print(f"{end} {kind}: no prefix set")
+                continue
+            files = sf.files_between(cfg, kind, a, b)
+            print(f"{end} {kind}: store {sf.LAST_FETCH.get(kind)}; files in the cache {len(files)}")
 
 
 def cmd_coordination_check(args):
@@ -871,6 +913,13 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int, default=None, help="read at most this many files")
     p.add_argument("--out", default=None, help="output .md (a .json is written beside it) or .json")
     p.set_defaults(func=cmd_scats_profile)
+
+    p = sub.add_parser("scats-s3", help="SCATS minute files in the chatbot's object store (list / download)")
+    p.add_argument("--list", nargs="?", const="", default=None, metavar="PREFIX",
+                   help="list the folders under PREFIX (none: the bucket's top level)")
+    p.add_argument("--end", nargs="+", help="download the files of these periods into the cache")
+    p.add_argument("--top", type=int, default=60, help="folders shown")
+    p.set_defaults(func=cmd_scats_s3)
 
     p = sub.add_parser("scats-files", help="which SCATS folders and files are found for a day")
     p.add_argument("--date", required=True, help="YYYY-MM-DD")

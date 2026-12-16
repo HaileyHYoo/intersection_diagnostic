@@ -103,14 +103,17 @@ def context(settings_obj, site: str, membership: dict | None, period, labels: di
     if not membership or not membership.get("region"):
         return {"available": False, "configured": False, "reason": "the site is not in a subsystem"}
     if not sf.available(cfg, "strategic_monitor"):
-        return {"available": False, "configured": False, "reason": "no strategic_monitor folder is configured"}
+        return {"available": False, "configured": False,
+                "reason": "no strategic_monitor folder or store prefix is configured"}
     region, sub = str(membership["region"]), int(membership["subsystem"])
     s, e = period.start.astimezone(timezone.utc), period.end.astimezone(timezone.utc)
     q = sf.sm_quarters(cfg, region, sub, s, e)
     now = summary(q, site, region, sub, cfg, int(s.timestamp()), int(e.timestamp())) if q["hdr"] else None
     if now is None or now["reports"] < settings(rules)["min_reports"]:
         day = period.start.astimezone(sf.ZoneInfo(cfg["timestamp_zone"])).date()
-        why = ("no strategic_monitor files for this period" if not q["files"] else
+        err = (sf.LAST_FETCH.get("strategic_monitor") or {}).get("error")
+        why = (f"no strategic_monitor files for this period (store: {err})" if not q["files"] and err else
+               "no strategic_monitor files for this period" if not q["files"] else
                f"{q['missing']} of {q['files']} files not indexed" if q["missing"] else
                f"Region {region} sends no strategic_monitor records" if sf.sm_has_region(cfg, region, day) is False else
                "the subsystem is not in the strategic_monitor files for this period")
