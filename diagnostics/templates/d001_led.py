@@ -64,6 +64,10 @@ How to judge:
   or a coordination unlike the usual one points to plan; coordination as usual makes a coordination change unlikely.
   SCATS selects subsystem and link plans every few minutes: such selections inside the period are normal adaptive
   operation, not a cause; only a marriage or divorce, or a state unlike the usual weeks, counts.
+- A "Phase operation:" fact says, per phase, in how many cycles the phase ran its full allotted time (saturated) or
+  gapped out (ended early for lack of traffic: spare green), with the usual shares. Phases at full time where they
+  usually gapped out support capacity or demand at that approach; a queue on an approach whose phases still gapped out
+  points downstream or outside the signal, not to too little green.
 - A "Strategic monitor:" fact is what SCATS measured at its strategic approaches (SA): which SA set the subsystem's
   cycle, how saturated this site's SAs were (lane DS 100 or more means the lane ran at or over capacity), and the split
   plan in percent per phase. SAs are named by number: which approach an SA is on is not known.
@@ -169,6 +173,9 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
     co = (ctx or {}).get("coordination")
     if co and co.get("available"):
         add(coordination.sentence(co))
+    from .. import phase_ops
+    if (ev.get("phase_ops") or {}).get("available"):
+        add(phase_ops.sentence(ev["phase_ops"]))
     from .. import strategic
     sm = (ctx or {}).get("strategic")
     if sm and sm.get("available"):

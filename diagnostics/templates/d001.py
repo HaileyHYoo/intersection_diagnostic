@@ -106,6 +106,7 @@ def evidence(site: dict, period: dict, detail: dict | None = None, schema: dict 
     ev["shared_minor"] = shared_minor(site, view)
     ev["phase_shifts"] = rd_mod.phase_shifts(ev, view)
     ev["phase_shares"] = rd_mod.phase_shares(ev, view)
+    ev["phase_ops"] = road.get("phase_ops")             # SCATS phase records (phase_ops.py, 16 Dec 2026)
     ev["patterns"] = pt.find(site, ev, road.get("tomtom"), road.get("link_speed"), rules)
     # an approach whose phase group has a relation is stated once, by the relation
     ev["shared_minor"] += [k for p in ev["patterns"] if p["key"] == "green_against_group" for k in p.get("group", [])

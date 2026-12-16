@@ -211,6 +211,10 @@ def detail(label: str, p: dict, run_id: str, s: dict, r: dict | None, speed: dic
                                      if ev1.get("control") else None),
                        # subsystem_status files (7 Dec 2026): available or why not, and the relations they gave
                        "coordination": _coordination(ev1),
+                       "phase_ops": ({"available": (ev1.get("phase_ops") or {}).get("available"),
+                                      "reason": (ev1.get("phase_ops") or {}).get("reason"),
+                                      "weeks": (ev1.get("phase_ops") or {}).get("weeks")}
+                                     if ev1.get("phase_ops") else None),
                        "patterns": [p["key"] + (f" ({p['approach']})" if p.get("approach") else "")
                                     for p in ev1.get("patterns") or []]}
         ev2 = two.get("evidence") or {}
@@ -449,6 +453,13 @@ def coordination_summary(reds: list[dict]) -> str:
              f"{sum(1 for c in ok if c.get('weeks'))}."]
     lines += [f"- Not available: {k} ({n})" for k, n in why.most_common()]
     lines += [f"- Relation {k}: {n}" for k, n in rel.most_common()]
+    po = [(r.get("d001") or {}).get("phase_ops") for r in reds if (r.get("d001") or {}).get("phase_ops")]
+    if po:
+        lines.append(f"- SCATS phase records available for {sum(1 for x in po if x['available'])} of {len(po)}; "
+                     f"with usual weeks: {sum(1 for x in po if x['available'] and x.get('weeks'))}")
+    rel2 = Counter(k.split(" (")[0] for r in reds for k in ((r.get("d001") or {}).get("patterns") or [])
+                   if k.startswith(("phases_saturated", "queue_with_spare_green", "green_failure")))
+    lines += [f"- Relation {k}: {n}" for k, n in rel2.most_common()]
     sm = [c.get("strategic") for c in cs if c.get("strategic")]
     if sm:
         lines.append(f"- strategic_monitor available for {sum(1 for x in sm if x['available'])} of {len(sm)}"

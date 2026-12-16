@@ -192,5 +192,14 @@
     "enabled": true,
     "min_reports": 10,
     "saturated_share": 0.5
+  },
+  "phase_ops": {
+    "note": "How each phase ran, from the SCATS phase records (phase_ops.py, 16 Dec 2026): in how many cycles a phase ran its full allotted time or gapped out, now and in the reference weeks. slack_s: the next phase starting within this of the allotted end counts as full time. min_cycles: cycles needed in the period. full_share / usual_full_max: a phase is saturated when it ran full in at least full_share of the cycles while it usually did so in at most usual_full_max. gapped_share: an approach's phases gapping out in at least this share of cycles while its queue grew point downstream. Supplementary only: the screening category does not use it.",
+    "enabled": true,
+    "slack_s": 1.5,
+    "min_cycles": 5,
+    "full_share": 0.9,
+    "usual_full_max": 0.5,
+    "gapped_share": 0.5
   }
 }

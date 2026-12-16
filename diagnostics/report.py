@@ -171,6 +171,10 @@ def assemble(site: dict, period: dict, d001: dict, d002: dict | None, link_speed
     co = coordination_sentence(((d001.get("evidence") or {}).get("control") or {}).get("coordination"))
     if co:
         notes = notes + [co]
+    from .phase_ops import sentence as phase_sentence                # SCATS phase records (16 Dec 2026)
+    ph = phase_sentence((d001.get("evidence") or {}).get("phase_ops"))
+    if ph:
+        notes = notes + [ph]
     from .strategic import sentence as strategic_sentence            # strategic_monitor files (14 Dec 2026)
     sm = strategic_sentence(((d001.get("evidence") or {}).get("control") or {}).get("strategic"))
     if sm:

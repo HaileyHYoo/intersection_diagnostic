@@ -589,3 +589,20 @@ constraint; 2869 (code report on 15 Dec) is LLM-led; the odd other reading at 45
 needs the site's own demand not to have risen (338: Mitcham Road +84% and a subsystem DS of 98 against 60 were read as a
 subsystem decision); What the data show may run to 70 words (2101 fell back at 93 words after the repair, the limit with
 tolerance being 91).
+
+## 26. Update of 16 Dec 2026: phase operation from the SCATS phase records (local, not yet for production)
+
+`scats/site_phase` (InfluxDB, schema source "site_phase") writes a record each time a phase changes interval, with the
+elapsed and remaining time of the phase and whether it gapped out. Checked on 4881 and 5092 (19 and 26 Nov 2026):
+elapsed + remaining is constant through a phase (the time SCATS allotted it in that cycle), and every early end carries
+PhaseGappedStatus 1. 5092 at 20:00: phase A usually gapped out in 18 of 20 cycles; on 26 Nov it ran its full 65 s in 13
+of 13 cycles, and so did D, E and F.
+- `phase_ops.py`: per phase, the cycles, how many ran their full allotted time, how many gapped out, the green and the
+  allotted time, now and in the reference weeks (from 2 weeks).
+- Report: a "Phase operation (SCATS phase records)" statement in the supporting evidence (contract: `EvidenceItem`,
+  metric "phase_operation") and in the LLM facts; the LLM is told what full time and gap-out mean.
+- Relations: `phases_saturated` (the phases serving an approach ran their full time in 90% or more of the cycles while
+  they usually did so in 50% or less; capacity, or demand when the approach's volume is above its range), with the check
+  to review its split, maximum times and cycle limit; `queue_with_spare_green` (an approach with a worse queue or a green
+  failure whose phases still gapped out in most cycles; the check looks downstream first).
+- `rules.json` "phase_ops": `slack_s` 1.5, `min_cycles` 5, `full_share` 0.9, `usual_full_max` 0.5, `gapped_share` 0.5.

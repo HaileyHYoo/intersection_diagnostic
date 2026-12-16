@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 
 from .. import archive as history
 from .. import link_speed as speed
+from .. import phase_ops
 from .. import screening
 from ..baseline import BaselineBuilder
 from ..settings import Settings, config_snapshot, load_rules
@@ -234,7 +235,9 @@ def run_diagnosis(inp, source, settings: Settings | None = None, llm=None, audit
         measured = None
     r2 = d002.run(source, site, period, settings.rules, llm, measured)
     r1 = d001.run(site, period.to_dict(), llm, safe_detail(source, settings, site, period), settings.schema, control,
-                  recurrence, {"tomtom": measured, "link_speed": link_speed}, settings.rules, (r2 or {}).get("evidence"))
+                  recurrence, {"tomtom": measured, "link_speed": link_speed,
+                               "phase_ops": phase_ops.safe_context(source, settings, site["site"], period)},
+                  settings.rules, (r2 or {}).get("evidence"))
     refs = {"D001": inp.q4_template, "D002": inp.q5_template}
     audit_ref = None
     if audit_store is not None:

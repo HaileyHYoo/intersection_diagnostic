@@ -128,6 +128,20 @@
         "window": "[start, end)",
         "note": "The chatbot's link-speed feed (road_closure_analysis/closure_did.py SPEED: DetectorGroupId = Road.link_id confirmed). A period's speed is the harmonic mean of the positive samples in [start, end), as the chatbot's binned_query(how='pace'). TrafficCondition is a string field and is not read."
       },
+      "site_phase": {
+        "purpose": "Phase operation in the Red diagnosis (phase_ops.py): one record each time a phase interval changes (minimum green, extension, yellow, all red), with the elapsed and remaining time of the phase and whether it gapped out",
+        "bucket": "scats",
+        "measurement": "site_phase",
+        "site_tag": "SiteNo",
+        "site_format": "plain",
+        "phase_tag": "CurrentPhase",
+        "fields": {
+          "interval": "CurrentPhaseInterval",
+          "elapsed": "ElapsedPhaseTime",
+          "remaining": "RemainingPhaseTime",
+          "gapped": "PhaseGappedStatus"
+        }
+      },
       "link_speed_reference": {
         "purpose": "Optional dedicated historical reference-speed series. Off: the reference speed is read from the link_speed feed itself for the reference weeks (rules link_speed.reference_from_history). Enable and name a series here only if the production team provides one.",
         "enabled": false,

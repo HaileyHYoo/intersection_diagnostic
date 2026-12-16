@@ -52,7 +52,8 @@ READING = {"road_worse_without_demand": "capacity", "saturated_below_required": 
            "demand_reached_capacity": "demand", "cycle_without_demand": "plan", "cycle_held_below_required": "plan",
            "green_against_group": "other_phases", "counts_vs_saturation": "data", "counts_vs_road": "data",
            "phase_not_run": "other_phases", "operator_applied": "plan", "control_held": "plan",
-           "coordination_not_usual": "plan", "coordination_switched": "plan", "green_failure": "capacity", "cycle_set_elsewhere": "plan"}
+           "coordination_not_usual": "plan", "coordination_switched": "plan", "green_failure": "capacity", "cycle_set_elsewhere": "plan",
+           "phases_saturated": "capacity", "queue_with_spare_green": "capacity"}
 COORDINATION = ("operator_applied", "control_held", "coordination_not_usual", "coordination_switched", "cycle_set_elsewhere")
 
 
@@ -266,6 +267,56 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             + (" and the source of the extra demand." if more else " or the coordination with the downstream site."))
         if more:
             out[-1]["reading"] = "demand"
+
+    # ---- phase operation (SCATS phase records, 16 Dec 2026): the phases serving an approach used all their time in
+    # every cycle while they usually gapped out (5092 at 20:00 on 26 Nov: phase A full in 13 of 13 cycles, usually
+    # gapping out in 18 of 20); or an approach's queue grew while its phases still gapped out (spare green)
+    from . import phase_ops as po_mod
+    po = ev.get("phase_ops")
+    if po and po.get("available"):
+        psets = {k: p for k, p in phase_sets(site, ev.get("quarter_view")).items() if not p.startswith("share")}
+        done = set()
+        for label, ph in psets.items():
+            phs = [x.strip() for x in ph.split(",") if x.strip()]
+            if not phs or ph in done:
+                continue
+            sat = po_mod.saturated(po, rules, phs)
+            if len(sat) != len(phs):
+                continue
+            done.add(ph)
+            group = [k for k, p in psets.items() if p == ph]
+            v = vols.get(label)
+            more = any((vols.get(k) or {}).get("status") == ABNORMAL and (vols.get(k) or {}).get("direction") == "HIGH"
+                       for k in group)
+            n = po["now"]["phases"]
+            full = ", ".join(f"{x} {n[x]['full']} of {n[x]['cycles']}" for x in phs)
+            usual = ", ".join(f"{x} {100 * po['usual'][x]['full_share']:.0f}%" for x in phs)
+            add("phases_saturated", label,
+                f"{po_mod._ph(phs)[0].upper() + po_mod._ph(phs)[1:]}, serving {_and(group)}, ran their full time in "
+                f"every or nearly every cycle ({full}) against usually {usual}: the phases used all the time SCATS gave "
+                "them.",
+                f"SCATS History for {window} should show {po_mod._ph(phs)} running to their allotted time in each cycle; "
+                f"if so, review the split and maximum times for {_and(group)} and the cycle limit"
+                + (", and the source of the extra demand." if more else ", and whether a queue from downstream held the "
+                   "discharge."), group=group)
+            if more:
+                out[-1]["reading"] = "demand"
+        for p in [x for x in out if x["key"] in ("road_worse_without_demand", "green_failure") and x.get("approach")]:
+            ph = psets.get(p["approach"])
+            if not ph:
+                continue
+            phs = [x.strip() for x in ph.split(",") if x.strip()]
+            sp = po_mod.spare(po, rules, phs)
+            if sp and len(sp) == len(phs) and not any(q["key"] == "queue_with_spare_green" and q["approach"] == p["approach"]
+                                                      for q in out):
+                n = po["now"]["phases"]
+                gaps = ", ".join(f"{x} {n[x]['gapped']} of {n[x]['cycles']}" for x in phs)
+                add("queue_with_spare_green", p["approach"],
+                    f"{po_mod._ph(phs)[0].upper() + po_mod._ph(phs)[1:]}, serving {p['approach']}, gapped out in most "
+                    f"cycles ({gaps}) while its road users were worse off: the queue was not from too little green.",
+                    f"Look downstream of {p['approach']} first for {window}: its phases ended early for lack of traffic "
+                    "while its queue grew, so check the downstream junction, works, lane closures or an incident "
+                    "(cameras, incident log) before changing its green.")
 
     # ---- control: the cycle against the saturation
     cl = site["q3"]["components"]["cycle_length"]

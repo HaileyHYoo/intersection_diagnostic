@@ -242,8 +242,10 @@ class DiagnosticsService:
             except Exception:  # noqa: BLE001 - D002 reports the failure itself
                 measured = None
         r2 = d002.run(self.source, s, period, self.settings.rules, self.llm, measured) if "D002" in templates else None
+        from . import phase_ops
+        phases = phase_ops.safe_context(self.source, self.settings, s["site"], period) if "D001" in templates else None
         r1 = (d001.run(s, p["period"], self.llm, detail, self.settings.schema, control, hist,
-                       {"tomtom": measured, "link_speed": link_speed}, self.settings.rules,
+                       {"tomtom": measured, "link_speed": link_speed, "phase_ops": phases}, self.settings.rules,
                        (r2 or {}).get("evidence"))
               if "D001" in templates else None)
         report = assemble(s, p["period"], r1, r2, link_speed,

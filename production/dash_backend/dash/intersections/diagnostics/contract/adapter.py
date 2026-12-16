@@ -451,6 +451,12 @@ def detail_items(ev: dict) -> list[S.EvidenceItem]:
                                         values={"current": _f(sh["current"]), "reference": _f(sh["usual"]),
                                                 "other_current": _f(sh["other_current"]),
                                                 "other_reference": _f(sh["other_usual"])}))
+    po = ev.get("phase_ops")
+    if po and po.get("available"):
+        from .. import phase_ops
+        items.append(S.EvidenceItem(statement=phase_ops.sentence(po), source="Q3C", metric="phase_operation",
+                                    values={f"phase {k} full share": _f(v["full_share"]) for k, v in po["now"]["phases"].items()}
+                                    | {f"phase {k} usual full share": _f(u.get("full_share")) for k, u in (po.get("usual") or {}).items()}))
     ctx = ev.get("control")
     if ctx:
         items.append(S.EvidenceItem(statement=readings.control_sentence(ctx), source="Control", metric="subsystem"))
