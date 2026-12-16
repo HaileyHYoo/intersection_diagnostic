@@ -557,6 +557,11 @@ def cmd_scats_s3(args):
     print(f"store: s3://{c['bucket']} at {c['endpoint_url'] or 'AWS'} (region {c['region']})")
     for kind in sf.KINDS:
         print(f"  {kind}: prefix {c['prefix'][kind] or '(not set)'}; cache {scats_s3.cache_root(cfg, kind)}")
+    if args.endpoint is not None:
+        c["endpoint_url"] = "" if args.endpoint.lower() in ("aws", "none", "-", "") else args.endpoint
+        scats_s3._clients.clear()
+        print(f"endpoint for this run: {c['endpoint_url'] or 'AWS S3'}")
+    print("credentials:", scats_s3.whoami(c))
     if args.bucket:
         c["bucket"] = args.bucket
         print(f"bucket for this run: {c['bucket']}")
@@ -978,6 +983,7 @@ def main(argv=None) -> int:
                         "only under it), e.g. --find subsystem strategic")
     p.add_argument("--bucket", help="another bucket at the same endpoint, for this run")
     p.add_argument("--buckets", action="store_true", help="the buckets these credentials can see")
+    p.add_argument("--endpoint", help='the store for this run: a URL, or "aws" for plain AWS S3 (default: unimelb)')
     p.add_argument("--out-dir", default="out")
     p.set_defaults(func=cmd_scats_s3)
 

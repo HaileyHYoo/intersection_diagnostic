@@ -110,3 +110,8 @@ def test_find_by_name_across_folders():
     r = scats_s3.find({**scats_s3.DEFAULTS}, ["subsystem_status", "strategic"], s3=FakeS3(objs))
     assert r["folders"] == ["scats-recent-signal/StrategicMonitor/", "scats-recent-signal/subsystem-status/"]
     assert r["errors"] == []
+
+
+def test_endpoint_aws_means_plain_s3(monkeypatch):
+    monkeypatch.setenv("SCATS_S3_ENDPOINT_URL", "aws")
+    assert scats_s3.config({})["endpoint_url"] == ""

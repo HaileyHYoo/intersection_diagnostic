@@ -57,6 +57,8 @@ def config(scats_cfg: dict) -> dict:
     c["bucket"] = _env("SCATS_S3_BUCKET", "OPERATIONAL_SHEET_S3_BUCKET", "SITE_GRAPHICS_S3_BUCKET", default=c["bucket"])
     c["endpoint_url"] = _env("SCATS_S3_ENDPOINT_URL", "OPERATIONAL_SHEET_S3_ENDPOINT_URL",
                              "SITE_GRAPHICS_S3_ENDPOINT_URL", default=c["endpoint_url"])
+    if str(c["endpoint_url"]).strip().lower() in ("aws", "none", "-"):   # plain AWS S3, not the unimelb store
+        c["endpoint_url"] = ""
     c["region"] = _env("SCATS_S3_REGION", "OPERATIONAL_SHEET_S3_REGION", "SITE_GRAPHICS_S3_REGION",
                        default=c["region"])
     for kind, var in ENV_PREFIX.items():
@@ -291,3 +293,20 @@ def find(c: dict, words: list[str], prefix: str = "", depth: int = 4, wide: int 
             pick = lv["dirs"] if len(lv["dirs"]) <= wide else lv["dirs"][:2] + lv["dirs"][-2:]
             queue += [(x.rstrip("/"), d + 1) for x in pick]
     return out
+
+
+def whoami(c: dict) -> str:
+    """Which credentials are in use (key id ending, session token or not) and, on AWS, the account they belong to."""
+    import boto3
+    cred = boto3.Session().get_credentials()
+    if cred is None:
+        return "no credentials found (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY)"
+    f = cred.get_frozen_credentials()
+    text = f"key ...{f.access_key[-4:]} ({'with' if f.token else 'without'} a session token, from {cred.method})"
+    if not c["endpoint_url"]:
+        try:
+            ident = boto3.client("sts", region_name=c["region"] or None).get_caller_identity()
+            text += f"; AWS account {ident['Account']}, {ident['Arn'].rsplit('/', 1)[-1]}"
+        except Exception as exc:  # noqa: BLE001
+            text += f"; AWS identity check failed: {type(exc).__name__}: {str(exc)[:160]}"
+    return text
