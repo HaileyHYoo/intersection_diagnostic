@@ -173,3 +173,21 @@ def test_flat_layout_index_only(tmp_path, monkeypatch):
     left = sf.files_between(cfg, "subsystem_status", a, b)
     assert [f.name for _, f in left] == ["2026-12-08 08-00-42.json", "2026-12-08 08-01-24.json.gz"]
     assert "ExpiredToken" in sf.LAST_FETCH["subsystem_status"]["error"]
+
+
+def test_date_range_by_month():
+    objs = {"subsystem-status/": b"", "subsystem-status/2025-09-05 12-20-42.json": b"",
+            "subsystem-status/2025-09-06 00-00-01.json": b"", "subsystem-status/2025-11-01 00-00-01.json": b"",
+            "subsystem-status/latest.json": b""}
+    r = scats_s3.date_range({**scats_s3.DEFAULTS, "bucket": "b"}, "subsystem-status",
+                            scats_s3.months_between("2025-08", "2025-12"), s3=_Ranged(objs))
+    assert r["months"] == {"2025-09": {"first": "2025-09-05 12-20-42.json", "count": "2"},
+                           "2025-11": {"first": "2025-11-01 00-00-01.json", "count": "1"}}
+    assert r["first"] == "2025-09-05 12-20-42.json" and r["last"].startswith("2025-11-01 00-00-01.json")
+    assert "latest.json" in r["other_names"]
+
+
+class _Ranged(FakeS3):
+    def list_objects_v2(self, Bucket, Prefix, Delimiter=None, ContinuationToken=None, MaxKeys=1000, StartAfter=""):
+        keys = sorted(k for k in self.objects if k.startswith(Prefix) and k > StartAfter)
+        return {"Contents": [{"Key": k} for k in keys[:MaxKeys]], "IsTruncated": len(keys) > MaxKeys}

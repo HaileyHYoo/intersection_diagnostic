@@ -419,3 +419,50 @@ def credential_report(env_file: Path) -> list[str]:
     if home.exists():
         lines.append(f"  {home} exists too (used only when the variables are not set)")
     return lines
+
+
+def months_between(first: str = "2025-01", last: str | None = None) -> list[str]:
+    y, m = map(int, first.split("-"))
+    ly, lm = map(int, (last or datetime.now().strftime("%Y-%m")).split("-"))
+    out = []
+    while (y, m) <= (ly, lm):
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def date_range(c: dict, prefix: str, months: list[str], s3=None) -> dict:
+    """What dates a flat folder holds: per month the first file name and up to 1,000 files counted (one call per
+    month), the last file of the folder, and the first names that do not start with a date (another naming)."""
+    cl = client(c, s3)
+    p = f"{prefix.strip('/')}/"
+    out = {"prefix": p, "months": {}, "first": None, "last": None, "other_names": []}
+    for mo in months:
+        page = cl.list_objects_v2(Bucket=c["bucket"], Prefix=p + mo, MaxKeys=1000)
+        keys = [x["Key"] for x in page.get("Contents", [])]
+        if keys:
+            out["months"][mo] = {"first": keys[0].rsplit("/", 1)[-1], "count": f"{len(keys)}+" if page.get(
+                "IsTruncated") else str(len(keys))}
+    page = cl.list_objects_v2(Bucket=c["bucket"], Prefix=p, MaxKeys=50)
+    first = [x["Key"] for x in page.get("Contents", []) if x["Key"] != p]
+    out["first"] = first[0].rsplit("/", 1)[-1] if first else None
+    out["other_names"] = [k.rsplit("/", 1)[-1] for k in first if not k.rsplit("/", 1)[-1][:4].isdigit()][:10]
+    if out["months"]:                                                 # the last file: page through the last month
+        last_mo = sorted(out["months"])[-1]
+        token, last = None, None
+        while True:
+            kw = {"Bucket": c["bucket"], "Prefix": p + last_mo}
+            if token:
+                kw["ContinuationToken"] = token
+            page = cl.list_objects_v2(**kw)
+            if page.get("Contents"):
+                last = page["Contents"][-1]
+            if not page.get("IsTruncated"):
+                break
+            token = page["NextContinuationToken"]
+        if last:
+            out["last"] = f"{last['Key'].rsplit('/', 1)[-1]} (stored {str(last.get('LastModified', ''))[:19]} UTC)"
+    # names after the dated ones (e.g. "subsystem_status_...", "Subsystem..."), which a date prefix would never find
+    page = cl.list_objects_v2(Bucket=c["bucket"], Prefix=p, StartAfter=p + "9", MaxKeys=20)
+    out["other_names"] += [x["Key"].rsplit("/", 1)[-1] for x in page.get("Contents", [])][:10]
+    return out

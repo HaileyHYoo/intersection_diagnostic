@@ -575,6 +575,22 @@ def cmd_scats_s3(args):
             print("buckets these keys can see:", ", ".join(scats_s3.buckets(c)) or "(none)")
         except Exception as exc:  # noqa: BLE001 - some stores refuse to list buckets
             print(f"listing buckets refused: {type(exc).__name__}: {str(exc)[:200]}")
+    if args.range is not None:
+        prefixes = args.range or [d.rstrip("/") for d in scats_s3.folders(c, "")[0]]
+        months = scats_s3.months_between(args.since)
+        for pre in prefixes:
+            try:
+                r = scats_s3.date_range(c, pre, months)
+            except Exception as exc:  # noqa: BLE001
+                print(f"{pre}/: ERROR {type(exc).__name__}: {str(exc)[:200]}")
+                continue
+            print(f"{r['prefix']}  first {r['first']}  last {r['last']}")
+            for mo, v in r["months"].items():
+                print(f"    {mo}: {v['count']:>6} files  first {v['first']}")
+            if not r["months"]:
+                print(f"    no file name starts with a month from {months[0]} to {months[-1]}")
+            if r["other_names"]:
+                print(f"    names not starting with a date: {', '.join(r['other_names'])}")
     if args.find:
         r = scats_s3.find(c, args.find, args.list or "", depth=args.depth,
                           progress=lambda n, p: print(f"\r  {n} folders read ({p[:60]})".ljust(90), end="", flush=True))
@@ -992,6 +1008,9 @@ def main(argv=None) -> int:
     p.add_argument("--find", nargs="+", metavar="WORD",
                    help="folders and files whose names hold these words, walking --depth levels (with --list PREFIX: "
                         "only under it), e.g. --find subsystem strategic")
+    p.add_argument("--range", nargs="*", default=None, metavar="PREFIX",
+                   help="which months each folder holds (none: every top folder), with the first and last file")
+    p.add_argument("--since", default="2025-01", help="first month checked by --range (YYYY-MM)")
     p.add_argument("--bucket", help="another bucket at the same endpoint, for this run")
     p.add_argument("--buckets", action="store_true", help="the buckets these credentials can see")
     p.add_argument("--endpoint", help='the store for this run: a URL, or "aws" for plain AWS S3 (default: unimelb)')
