@@ -216,15 +216,15 @@
     "state_valid_minutes": 15,
     "sa_detector_file": "",
     "s3": {
-      "note": "The same object store as the chatbot's operational sheets (scats_s3.py, 16 Dec 2026). A kind is read from the store only when its prefix is set (here or SCATS_S3_SUBSYSTEM_STATUS_PREFIX / SCATS_S3_STRATEGIC_MONITOR_PREFIX); the minutes a report needs are downloaded once into cache_dir (SCATS_CACHE_DIR; empty: scats_cache next to the index) and the local folders above stay the fallback. bucket / endpoint_url / region follow SCATS_S3_*, else the chatbot's OPERATIONAL_SHEET_S3_*. Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. main.py scats-s3 --list shows the bucket's folders.",
-      "bucket": "4320-aimes-ecosystem",
-      "endpoint_url": "https://objects.storage.unimelb.edu.au",
+      "note": "The SCATS store on AWS S3 (scats_s3.py, 16 Dec 2026): s3://scats-recent-signal/subsystem-status/ and /strategic-monitor/, one file per report named by local time (e.g. '2025-09-05 12-20-42.json'), no day folders (day_folder \"\"), from 22 Aug 2025. The minutes a report needs are downloaded once into cache_dir (SCATS_CACHE_DIR; empty: scats_cache next to the index) and indexed; the local folders above stay the fallback when the store cannot be reached. Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN. The environment wins: SCATS_S3_BUCKET, SCATS_S3_ENDPOINT_URL ('aws' or a URL), SCATS_S3_REGION, SCATS_S3_SUBSYSTEM_STATUS_PREFIX / SCATS_S3_STRATEGIC_MONITOR_PREFIX ('off' switches a kind off).",
+      "bucket": "scats-recent-signal",
+      "endpoint_url": "aws",
       "region": "ap-southeast-2",
       "prefix": {
-        "subsystem_status": "",
-        "strategic_monitor": ""
+        "subsystem_status": "subsystem-status",
+        "strategic_monitor": "strategic-monitor"
       },
-      "day_folder": "{date}",
+      "day_folder": "",
       "cache_dir": "",
       "workers": 16
     }

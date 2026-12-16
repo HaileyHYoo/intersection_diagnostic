@@ -30,9 +30,9 @@ class FakeS3:
             f.write(self.objects[key])
 
 
-def _cfg(tmp_path, monkeypatch, local=""):
+def _cfg(tmp_path, monkeypatch, local="", day_folder="{date}"):
     monkeypatch.setenv("SCATS_S3_SUBSYSTEM_STATUS_PREFIX", "scats/subsystem_status")
-    monkeypatch.delenv("SCATS_S3_STRATEGIC_MONITOR_PREFIX", raising=False)
+    monkeypatch.setenv("SCATS_S3_STRATEGIC_MONITOR_PREFIX", "off")
     monkeypatch.setenv("SCATS_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("SCATS_INDEX_DIR", str(tmp_path / "index"))
     if local:
@@ -40,7 +40,7 @@ def _cfg(tmp_path, monkeypatch, local=""):
     else:
         monkeypatch.delenv("SCATS_SUBSYSTEM_STATUS_DIR", raising=False)
     scats_s3._day_keys.clear()
-    return sf.config({})
+    return sf.config({"scats_files": {"s3": {"day_folder": day_folder}}})
 
 
 def test_period_downloaded_into_cache(tmp_path, monkeypatch):
@@ -132,3 +132,25 @@ def test_credential_report_temporary_key_with_token(tmp_path, monkeypatch):
     monkeypatch.setenv("AWS_SESSION_TOKEN", "tok")
     text = "\n".join(scats_s3.credential_report(tmp_path / ".env"))
     assert "temporary AWS key" in text and "not an AWS-style" not in text
+
+
+def test_flat_layout_of_the_scats_bucket(tmp_path, monkeypatch):
+    """s3://scats-recent-signal/subsystem-status/<local time>.json, no day folders (the default)."""
+    objs = {"subsystem-status/": b"",
+            "subsystem-status/2026-12-07 23-59-40.json": b"[]",
+            "subsystem-status/2026-12-08 08-00-42.json": b"[]",
+            "subsystem-status/2026-12-08 08-01-24.json": b"[]",
+            "subsystem-status/2026-12-08 09-00-00.json": b"[]"}
+    fake = FakeS3(objs)
+    monkeypatch.setattr(scats_s3, "client", lambda c, s3=None: fake)
+    monkeypatch.delenv("SCATS_S3_SUBSYSTEM_STATUS_PREFIX")
+    monkeypatch.setenv("SCATS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SCATS_SUBSYSTEM_STATUS_DIR", raising=False)
+    scats_s3._day_keys.clear()
+    cfg = sf.config({})
+    c = scats_s3.config(cfg)
+    assert (c["bucket"], c["endpoint_url"], c["prefix"]["subsystem_status"]) == ("scats-recent-signal", "",
+                                                                                 "subsystem-status")
+    files = sf.files_between(cfg, "subsystem_status", datetime(2026, 12, 8, 7, 59), datetime(2026, 12, 8, 8, 30))
+    assert [p.name for _, p in files] == ["2026-12-08 08-00-42.json", "2026-12-08 08-01-24.json"]
+    assert sf.files_of_day(cfg, "subsystem_status", date(2026, 12, 8))[0][1].parent.name == "subsystem_status_2026-12-08"

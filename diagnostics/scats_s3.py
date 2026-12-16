@@ -1,23 +1,27 @@
-"""SCATS minute files read from the same object store as the chatbot (16 Dec 2026).
+"""SCATS minute files read from the SCATS store on AWS S3 (16 Dec 2026).
 
-The chatbot reads its operational sheets from an S3-compatible bucket (default 4320-aimes-ecosystem on
-objects.storage.unimelb.edu.au, credentials AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY), with a local folder as the
-fallback. The subsystem_status and strategic_monitor minute files are read from the same store: the minutes a report
-needs are downloaded once into a local cache folder (the day-folder layout scats_files.py already reads), and the
-local folder stays the fallback when the store is not configured or cannot be reached.
+The subsystem_status and strategic_monitor files are kept in the S3 bucket scats-recent-signal (AWS, ap-southeast-2):
 
-Configuration (the environment wins over rules.json "scats_files"."s3"):
+    s3://scats-recent-signal/subsystem-status/2025-09-05 12-20-42.json      one file per report, flat (no day folders)
+    s3://scats-recent-signal/strategic-monitor/...                          the same layout
 
-    SCATS_S3_BUCKET                      default: OPERATIONAL_SHEET_S3_BUCKET, else 4320-aimes-ecosystem
-    SCATS_S3_ENDPOINT_URL                default: OPERATIONAL_SHEET_S3_ENDPOINT_URL, else the unimelb endpoint
-    SCATS_S3_REGION                      default: OPERATIONAL_SHEET_S3_REGION, else ap-southeast-2
-    SCATS_S3_SUBSYSTEM_STATUS_PREFIX     the folder of the subsystem_status files in the bucket
-    SCATS_S3_STRATEGIC_MONITOR_PREFIX    the folder of the strategic_monitor files in the bucket
+File names are local (Melbourne) time; the files start on 22 Aug 2025. The minutes a report needs are listed by the
+day's name prefix ("subsystem-status/2026-12-08"), downloaded once into a local cache folder (the day-folder layout
+scats_files.py already reads) and indexed as before. The local folders (SCATS_SUBSYSTEM_STATUS_DIR, ...) stay the
+fallback when the store cannot be reached (no or expired credentials).
+
+Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN for temporary keys), from .env or the
+usual AWS chain. Configuration (the environment wins over rules.json "scats_files"."s3"):
+
+    SCATS_S3_BUCKET                      default scats-recent-signal
+    SCATS_S3_ENDPOINT_URL                default AWS S3 ("aws"); a URL for another S3-compatible store
+    SCATS_S3_REGION                      default ap-southeast-2
+    SCATS_S3_SUBSYSTEM_STATUS_PREFIX     default subsystem-status ("off" switches the store off for this kind)
+    SCATS_S3_STRATEGIC_MONITOR_PREFIX    default strategic-monitor
     SCATS_CACHE_DIR                      where downloaded files are kept (default: scats_cache next to the index)
 
-A kind is read from the store only when its prefix is set. Under the prefix the code looks for the day by
-"day_folder" ({date} = YYYY-MM-DD), else any folder whose name holds the date, else file names holding the date.
-main.py scats-s3 --list shows the bucket's folders, to find the prefixes.
+day_folder "" (the default) is the flat layout; "{date}" reads day folders under the prefix instead.
+main.py scats-s3 --tree / --find / --end looks at the bucket and downloads periods.
 """
 from __future__ import annotations
 
@@ -27,11 +31,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 DEFAULTS = {
-    "bucket": "4320-aimes-ecosystem",
-    "endpoint_url": "https://objects.storage.unimelb.edu.au",
+    "bucket": "scats-recent-signal",
+    "endpoint_url": "aws",
     "region": "ap-southeast-2",
-    "prefix": {"subsystem_status": "", "strategic_monitor": ""},
-    "day_folder": "{date}",
+    "prefix": {"subsystem_status": "subsystem-status", "strategic_monitor": "strategic-monitor"},
+    "day_folder": "",
     "cache_dir": "",
     "workers": 16,
 }
@@ -54,17 +58,17 @@ def config(scats_cfg: dict) -> dict:
     """The store settings from scats_files' config (rules.json scats_files.s3) and the environment."""
     raw = (scats_cfg or {}).get("s3") or {}
     c = {**DEFAULTS, **raw, "prefix": {**DEFAULTS["prefix"], **(raw.get("prefix") or {})}}
-    c["bucket"] = _env("SCATS_S3_BUCKET", "OPERATIONAL_SHEET_S3_BUCKET", "SITE_GRAPHICS_S3_BUCKET", default=c["bucket"])
-    c["endpoint_url"] = _env("SCATS_S3_ENDPOINT_URL", "OPERATIONAL_SHEET_S3_ENDPOINT_URL",
-                             "SITE_GRAPHICS_S3_ENDPOINT_URL", default=c["endpoint_url"])
-    if str(c["endpoint_url"]).strip().lower() in ("aws", "none", "-"):   # plain AWS S3, not the unimelb store
+    c["bucket"] = _env("SCATS_S3_BUCKET", default=c["bucket"])
+    c["endpoint_url"] = _env("SCATS_S3_ENDPOINT_URL", default=c["endpoint_url"])
+    if str(c["endpoint_url"] or "").strip().lower() in ("aws", "none", "-", ""):   # plain AWS S3
         c["endpoint_url"] = ""
-    c["region"] = _env("SCATS_S3_REGION", "OPERATIONAL_SHEET_S3_REGION", "SITE_GRAPHICS_S3_REGION",
-                       default=c["region"])
+    c["region"] = _env("SCATS_S3_REGION", default=c["region"])
     for kind, var in ENV_PREFIX.items():
         if os.environ.get(var):
             c["prefix"][kind] = os.environ[var]
         c["prefix"][kind] = (c["prefix"][kind] or "").strip("/")
+        if c["prefix"][kind].lower() in ("off", "none", "-"):
+            c["prefix"][kind] = ""
     c["cache_dir"] = (os.environ.get("SCATS_CACHE_DIR") or c.get("cache_dir")
                       or str(Path(scats_cfg.get("index_dir") or "scats_index").resolve().parent / "scats_cache"))
     return c
@@ -135,17 +139,16 @@ def day_keys(c: dict, kind: str, day: date, stamp, s3=None) -> list[tuple[dateti
         return _day_keys[memo]
     cl = client(c, s3)
     iso = day.isoformat()
-    keys = []
-    if c.get("day_folder"):
-        keys = _keys(cl, c["bucket"], f"{prefix}/{c['day_folder'].format(date=iso)}/")
-    if not keys:                                                      # a folder whose name holds the date
-        dirs, _ = folders(c, prefix, s3)
-        for d in dirs:
-            name = d.rstrip("/").rsplit("/", 1)[-1]
-            if iso in name or iso.replace("-", "") in name:
-                keys += _keys(cl, c["bucket"], d)
-    if not keys:                                                      # files directly under the prefix
+    if not c.get("day_folder"):                                       # flat: names start with the date
         keys = _keys(cl, c["bucket"], f"{prefix}/{iso}")
+    else:
+        keys = _keys(cl, c["bucket"], f"{prefix}/{c['day_folder'].format(date=iso)}/")
+        if not keys:                                                  # a folder whose name holds the date
+            dirs, _ = folders(c, prefix, s3)
+            for d in dirs:
+                name = d.rstrip("/").rsplit("/", 1)[-1]
+                if iso in name or iso.replace("-", "") in name:
+                    keys += _keys(cl, c["bucket"], d)
     out = []
     for k in keys:
         if _is_file(k):
