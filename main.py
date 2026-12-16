@@ -557,7 +557,32 @@ def cmd_scats_s3(args):
     print(f"store: s3://{c['bucket']} at {c['endpoint_url'] or 'AWS'} (region {c['region']})")
     for kind in sf.KINDS:
         print(f"  {kind}: prefix {c['prefix'][kind] or '(not set)'}; cache {scats_s3.cache_root(cfg, kind)}")
-    if args.list is not None:
+    if args.bucket:
+        c["bucket"] = args.bucket
+        print(f"bucket for this run: {c['bucket']}")
+    if args.buckets:
+        try:
+            print("buckets these keys can see:", ", ".join(scats_s3.buckets(c)) or "(none)")
+        except Exception as exc:  # noqa: BLE001 - some stores refuse to list buckets
+            print(f"listing buckets refused: {type(exc).__name__}: {str(exc)[:200]}")
+    if args.find:
+        r = scats_s3.find(c, args.find, args.list or "", depth=args.depth,
+                          progress=lambda n, p: print(f"\r  {n} folders read ({p[:60]})".ljust(90), end="", flush=True))
+        print()
+        print(f"names holding {', '.join(args.find)} in s3://{c['bucket']} ({r['levels']} folders read):")
+        for x in r["folders"]:
+            print("  [dir] ", x)
+        for k, sz, t in r["files"][:200]:
+            print(f"  [file] {k}  {sz / 1e6:.1f} MB  {t}")
+        if not r["folders"] and not r["files"]:
+            print("  nothing found (try --depth 6, other words, or another --bucket)")
+        for e in r["errors"][:20]:
+            print("  [refused]", e)
+        out = Path(args.out_dir) / "scats_s3"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "find.json").write_text(json.dumps({"bucket": c["bucket"], **r}, indent=1, default=str), encoding="utf-8")
+        print("Saved:", out / "find.json")
+    if args.list is not None and not args.find:
         dirs, keys = scats_s3.folders(c, args.list)
         print(f"under '{args.list or '/'}': {len(dirs)} folders, first files {len(keys)}")
         for d in dirs[:args.top]:
@@ -944,10 +969,15 @@ def main(argv=None) -> int:
     p.add_argument("--top", type=int, default=60, help="folders shown")
     p.add_argument("--tree", nargs="?", const="", default=None, metavar="PREFIX",
                    help="outline every top folder (or PREFIX) a few levels deep into out/scats_s3/tree.txt")
-    p.add_argument("--depth", type=int, default=3, help="levels walked by --tree")
+    p.add_argument("--depth", type=int, default=4, help="levels walked by --tree / --find")
     p.add_argument("--show", type=int, default=8, help="files and folders shown per level by --tree")
     p.add_argument("--samples", action="store_true", help="with --tree: download the smallest file of each folder")
     p.add_argument("--sample-mb", type=float, default=20, help="largest sample downloaded (MB)")
+    p.add_argument("--find", nargs="+", metavar="WORD",
+                   help="folders and files whose names hold these words, walking --depth levels (with --list PREFIX: "
+                        "only under it), e.g. --find subsystem strategic")
+    p.add_argument("--bucket", help="another bucket at the same endpoint, for this run")
+    p.add_argument("--buckets", action="store_true", help="the buckets these credentials can see")
     p.add_argument("--out-dir", default="out")
     p.set_defaults(func=cmd_scats_s3)
 

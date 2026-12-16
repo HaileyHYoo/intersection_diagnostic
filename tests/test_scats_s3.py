@@ -100,3 +100,13 @@ class _Sized(FakeS3):
         for x in page.get("Contents", []):
             x["Size"] = len(self.objects[x["Key"]])
         return page
+
+
+def test_find_by_name_across_folders():
+    objs = {f"scats-recent-signal/subsystem-status/2026-12-{d:02d}/2026-12-{d:02d} 08-00-50.json": b"[]"
+            for d in range(1, 30)}
+    objs["scats-recent-signal/StrategicMonitor/2026-12-08/a.json"] = b"[]"
+    objs["site_graphics/AU-VIC-Melbourne/2026-12-07/4881.json"] = b"{}"
+    r = scats_s3.find({**scats_s3.DEFAULTS}, ["subsystem_status", "strategic"], s3=FakeS3(objs))
+    assert r["folders"] == ["scats-recent-signal/StrategicMonitor/", "scats-recent-signal/subsystem-status/"]
+    assert r["errors"] == []

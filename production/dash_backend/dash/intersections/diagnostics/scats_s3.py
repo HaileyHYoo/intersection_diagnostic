@@ -250,3 +250,44 @@ def tree(c: dict, prefix: str = "", depth: int = 3, show: int = 8, s3=None) -> t
 
     walk(prefix, depth, "")
     return lines, samples
+
+
+def buckets(c: dict, s3=None) -> list[str]:
+    """The buckets these credentials can see at the endpoint (some stores refuse the call)."""
+    return [b["Name"] for b in client(c, s3).list_buckets().get("Buckets", [])]
+
+
+def _norm(text: str) -> str:
+    return text.lower().replace("-", "_").replace(" ", "_")
+
+
+def find(c: dict, words: list[str], prefix: str = "", depth: int = 4, wide: int = 20, max_levels: int = 400,
+         s3=None, progress=None) -> dict:
+    """Folders and files whose names hold any of the words (case, "-" and "_" ignored), walking the folders a few
+    levels deep. A level with more than `wide` sub-folders (date folders) is matched by name in full but only its
+    first two and last two are opened. {"folders": [...], "files": [(key, size, time)], "levels": n read,
+    "errors": [...]}."""
+    keys = [_norm(w) for w in words]
+    hit = lambda name: any(k in _norm(name) for k in keys)            # noqa: E731
+    out = {"folders": [], "files": [], "levels": 0, "errors": []}
+    queue = [(prefix.strip("/"), 0)]
+    while queue and out["levels"] < max_levels:
+        p, d = queue.pop(0)
+        try:
+            lv = level(c, p, s3, max_files=200)
+        except Exception as exc:  # noqa: BLE001 - a refused folder is noted, the walk goes on
+            out["errors"].append(f"{p}: {type(exc).__name__}: {str(exc)[:120]}")
+            continue
+        out["levels"] += 1
+        if progress:
+            progress(out["levels"], p)
+        for k, s, t in lv["files"]:
+            if hit(k.rsplit("/", 1)[-1]):
+                out["files"].append((k, s, t))
+        for x in lv["dirs"]:
+            if hit(x.rstrip("/").rsplit("/", 1)[-1]):
+                out["folders"].append(x)
+        if d < depth:
+            pick = lv["dirs"] if len(lv["dirs"]) <= wide else lv["dirs"][:2] + lv["dirs"][-2:]
+            queue += [(x.rstrip("/"), d + 1) for x in pick]
+    return out
