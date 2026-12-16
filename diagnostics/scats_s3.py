@@ -188,3 +188,65 @@ def fetch(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetime
     except Exception as exc:  # noqa: BLE001 - the store is optional: report and read what is local
         out["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
     return out
+
+
+# ------------------------------------------------------------------ looking around the bucket
+def level(c: dict, prefix: str, s3=None, max_dirs: int = 5000, max_files: int = 2000) -> dict:
+    """Folders and files directly under a prefix, with file sizes and times."""
+    cl = client(c, s3)
+    p = f"{prefix.strip('/')}/" if prefix.strip("/") else ""
+    out, token = {"prefix": p, "dirs": [], "files": [], "more_files": 0}, None
+    while True:
+        kw = {"Bucket": c["bucket"], "Prefix": p, "Delimiter": "/"}
+        if token:
+            kw["ContinuationToken"] = token
+        page = cl.list_objects_v2(**kw)
+        out["dirs"] += [x["Prefix"] for x in page.get("CommonPrefixes", [])]
+        for x in page.get("Contents", []):
+            if len(out["files"]) < max_files:
+                out["files"].append((x["Key"], int(x.get("Size", 0)), str(x.get("LastModified", ""))[:19]))
+            else:
+                out["more_files"] += 1
+        if not page.get("IsTruncated") or len(out["dirs"]) >= max_dirs:
+            return out
+        token = page["NextContinuationToken"]
+
+
+def _mb(n: int) -> str:
+    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.1f} kB"
+
+
+def tree(c: dict, prefix: str = "", depth: int = 3, show: int = 8, s3=None) -> tuple[list[str], list[tuple[str, int]]]:
+    """A readable outline of the bucket under a prefix: per folder the number of sub-folders (first and last names,
+    so date folders show their range), the files with sizes and times. Walks the first and the last sub-folders of a
+    level only (date folders are alike). Returns (lines, one sample file per folder: (key, size))."""
+    lines, samples = [], []
+
+    def walk(p: str, d: int, indent: str):
+        lv = level(c, p, s3)
+        dirs, files = lv["dirs"], lv["files"]
+        size = sum(s for _, s, _ in files)
+        head = f"{indent}{lv['prefix'] or '/'}  {len(dirs)} folders, {len(files) + lv['more_files']} files"
+        lines.append(head + (f" ({_mb(size)} listed)" if files else ""))
+        for k, s, t in files[:show]:
+            lines.append(f"{indent}    {k.rsplit('/', 1)[-1]}  {_mb(s)}  {t}")
+        if len(files) > show:
+            k, s, t = files[-1]
+            lines.append(f"{indent}    ... {len(files) - show - 1 + lv['more_files']} more ... "
+                         f"{k.rsplit('/', 1)[-1]}  {_mb(s)}  {t}")
+        if files:
+            small = min(files, key=lambda f: f[1])
+            samples.append((small[0], small[1]))
+        if dirs and d > 0:
+            names = [x.rstrip("/").rsplit("/", 1)[-1] for x in dirs]
+            if len(dirs) > show:
+                lines.append(f"{indent}    folders: {', '.join(names[:3])} ... {', '.join(names[-3:])}")
+            pick = dirs if len(dirs) <= show else [dirs[0], dirs[-1]]
+            for x in pick:
+                walk(x, d - 1, indent + "  ")
+        elif dirs:
+            names = [x.rstrip("/").rsplit("/", 1)[-1] for x in dirs]
+            lines.append(f"{indent}    folders: {', '.join(names[:show])}" + (" ..." if len(names) > show else ""))
+
+    walk(prefix, depth, "")
+    return lines, samples

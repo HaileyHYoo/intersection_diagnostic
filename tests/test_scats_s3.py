@@ -77,3 +77,26 @@ def test_store_error_falls_back_to_local(tmp_path, monkeypatch):
     cfg = _cfg(tmp_path, monkeypatch, local=str(tmp_path / "local"))
     files = sf.files_between(cfg, "subsystem_status", datetime(2026, 11, 26, 8, 0), datetime(2026, 11, 26, 8, 10))
     assert len(files) == 1 and "no credentials" in sf.LAST_FETCH["subsystem_status"]["error"]
+
+
+def test_tree_outlines_folders_and_picks_samples():
+    objs = {f"scats-recent-signal/2026-12-{d:02d}/{h:02d}.json": b"x" * (100 + h) for d in range(1, 16) for h in range(3)}
+    objs["signal_config/sites.json"] = b"{}"
+    fake = FakeS3(objs)
+    c = {**scats_s3.DEFAULTS, "prefix": dict(scats_s3.DEFAULTS["prefix"])}
+    lines, samples = scats_s3.tree(c, "", depth=2, show=4, s3=_Sized(fake))
+    text = "\n".join(lines)
+    assert "scats-recent-signal/  15 folders" in text and "2026-12-01 ... " not in text
+    assert "folders: 2026-12-01, 2026-12-02, 2026-12-03 ... 2026-12-13, 2026-12-14, 2026-12-15" in text
+    assert ("signal_config/sites.json", 2) in samples
+
+
+class _Sized(FakeS3):
+    def __init__(self, inner):
+        super().__init__(inner.objects)
+
+    def list_objects_v2(self, **kw):
+        page = super().list_objects_v2(**kw)
+        for x in page.get("Contents", []):
+            x["Size"] = len(self.objects[x["Key"]])
+        return page

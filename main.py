@@ -569,6 +569,29 @@ def cmd_scats_s3(args):
     from zoneinfo import ZoneInfo
     from diagnostics.timewin import period_ending
     rules = Settings().rules
+    if args.tree is not None:
+        out = Path(args.out_dir) / "scats_s3"
+        out.mkdir(parents=True, exist_ok=True)
+        roots = [args.tree] if args.tree else [d.rstrip("/") for d in scats_s3.folders(c, "")[0]]
+        all_lines = []
+        for r in roots:
+            print(f"reading {r or '/'} ...", flush=True)
+            try:
+                lines, samples = scats_s3.tree(c, r, depth=args.depth, show=args.show)
+            except Exception as exc:  # noqa: BLE001 - one folder refused: note it and go on
+                lines, samples = [f"{r}/  ERROR {type(exc).__name__}: {str(exc)[:200]}"], []
+            all_lines += lines + [""]
+            print("\n".join(lines) + "\n")
+            if args.samples:
+                for key, size in samples:
+                    if size <= args.sample_mb * 1e6:
+                        dest = out / "samples" / key.replace("/", "__")
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        scats_s3.client(c).download_file(c["bucket"], key, str(dest))
+                    else:
+                        all_lines.append(f"sample not downloaded (larger than {args.sample_mb} MB): {key}")
+        (out / "tree.txt").write_text("\n".join(all_lines), encoding="utf-8")
+        print("Saved:", out / "tree.txt", "and samples in", out / "samples" if args.samples else "(no samples)")
     for end in args.end or []:
         p = period_ending(end, rules)
         zone = ZoneInfo(cfg["timestamp_zone"])
@@ -919,6 +942,13 @@ def main(argv=None) -> int:
                    help="list the folders under PREFIX (none: the bucket's top level)")
     p.add_argument("--end", nargs="+", help="download the files of these periods into the cache")
     p.add_argument("--top", type=int, default=60, help="folders shown")
+    p.add_argument("--tree", nargs="?", const="", default=None, metavar="PREFIX",
+                   help="outline every top folder (or PREFIX) a few levels deep into out/scats_s3/tree.txt")
+    p.add_argument("--depth", type=int, default=3, help="levels walked by --tree")
+    p.add_argument("--show", type=int, default=8, help="files and folders shown per level by --tree")
+    p.add_argument("--samples", action="store_true", help="with --tree: download the smallest file of each folder")
+    p.add_argument("--sample-mb", type=float, default=20, help="largest sample downloaded (MB)")
+    p.add_argument("--out-dir", default="out")
     p.set_defaults(func=cmd_scats_s3)
 
     p = sub.add_parser("scats-files", help="which SCATS folders and files are found for a day")
