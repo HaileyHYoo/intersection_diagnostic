@@ -191,3 +191,11 @@ class _Ranged(FakeS3):
     def list_objects_v2(self, Bucket, Prefix, Delimiter=None, ContinuationToken=None, MaxKeys=1000, StartAfter=""):
         keys = sorted(k for k in self.objects if k.startswith(Prefix) and k > StartAfter)
         return {"Contents": [{"Key": k} for k in keys[:MaxKeys]], "IsTruncated": len(keys) > MaxKeys}
+
+
+def test_day_counts_show_missing_days_and_gaps():
+    objs = {"subsystem-status/2026-12-01 00-00-43.json": b"", "subsystem-status/2026-12-01 23-59-10.json": b"",
+            "subsystem-status/2026-12-03 08-00-00.json": b""}
+    r = scats_s3.day_counts({**scats_s3.DEFAULTS, "bucket": "b"}, "subsystem-status", "2026-12", s3=FakeS3(objs))
+    assert len(r) == 31 and r["2026-12-02"][0] == 0
+    assert r["2026-12-01"][:3] == (2, "00:00:43", "23:59:10") and r["2026-12-03"][3] == 960

@@ -466,3 +466,32 @@ def date_range(c: dict, prefix: str, months: list[str], s3=None) -> dict:
     page = cl.list_objects_v2(Bucket=c["bucket"], Prefix=p, StartAfter=p + "9", MaxKeys=20)
     out["other_names"] += [x["Key"].rsplit("/", 1)[-1] for x in page.get("Contents", [])][:10]
     return out
+
+
+def day_counts(c: dict, prefix: str, month: str, s3=None) -> dict:
+    """Per day of a month (YYYY-MM): {day: (files, first time, last time, largest gap in minutes)} of a flat folder."""
+    cl = client(c, s3)
+    p = f"{prefix.strip('/')}/"
+    y, m = map(int, month.split("-"))
+    out = {}
+    d = date(y, m, 1)
+    while d.month == m:
+        keys, token = [], None
+        while True:
+            kw = {"Bucket": c["bucket"], "Prefix": p + d.isoformat()}
+            if token:
+                kw["ContinuationToken"] = token
+            page = cl.list_objects_v2(**kw)
+            keys += [x["Key"].rsplit("/", 1)[-1] for x in page.get("Contents", [])]
+            if not page.get("IsTruncated"):
+                break
+            token = page["NextContinuationToken"]
+        if keys:
+            times = sorted(k[11:19].replace("-", ":") for k in keys if len(k) >= 19)
+            mins = [int(t[:2]) * 60 + int(t[3:5]) for t in times]
+            gaps = [b - a for a, b in zip([0] + mins, mins + [24 * 60])]
+            out[d.isoformat()] = (len(keys), times[0] if times else "", times[-1] if times else "", max(gaps))
+        else:
+            out[d.isoformat()] = (0, "", "", 24 * 60)
+        d += timedelta(days=1)
+    return out

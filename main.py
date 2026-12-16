@@ -575,6 +575,15 @@ def cmd_scats_s3(args):
             print("buckets these keys can see:", ", ".join(scats_s3.buckets(c)) or "(none)")
         except Exception as exc:  # noqa: BLE001 - some stores refuse to list buckets
             print(f"listing buckets refused: {type(exc).__name__}: {str(exc)[:200]}")
+    if args.days:
+        for pre in [c["prefix"]["subsystem_status"], c["prefix"]["strategic_monitor"]]:
+            if not pre:
+                continue
+            print(f"{pre}/ in {args.days}: files, first - last, longest gap")
+            for day, (n, a, b, gap) in scats_s3.day_counts(c, pre, args.days).items():
+                wd = date.fromisoformat(day).strftime("%a")
+                flag = "" if n and gap <= 30 else "  <- missing" if not n else f"  <- gap {gap} min"
+                print(f"    {day} {wd}: {n:5d}  {a or '-':>8} - {b or '-':<8}{flag}")
     if args.range is not None:
         prefixes = args.range or [d.rstrip("/") for d in scats_s3.folders(c, "")[0]]
         months = scats_s3.months_between(args.since)
@@ -653,7 +662,15 @@ def cmd_scats_s3(args):
                 print(f"{end} {kind}: no prefix set")
                 continue
             files = sf.files_between(cfg, kind, a, b)
-            print(f"{end} {kind}: store {sf.LAST_FETCH.get(kind)}; files for the period {len(files)}")
+            print(f"{end} {kind}: store {sf.LAST_FETCH.get(kind)}; files for the period {len(files)} "
+                  f"({a:%Y-%m-%d %H:%M} - {b:%H:%M} local)")
+            if not files and not (sf.LAST_FETCH.get(kind) or {}).get("error"):
+                try:
+                    dk = scats_s3.day_keys(c, kind, a.date(), lambda n: sf._stamp(n, cfg["file_name"]))
+                    print(f"  that day in the store: {len(dk)} files"
+                          + (f", {dk[0][0]:%H:%M} - {dk[-1][0]:%H:%M}" if dk else ""))
+                except Exception as exc:  # noqa: BLE001
+                    print(f"  that day could not be listed: {type(exc).__name__}: {str(exc)[:160]}")
             by_day = {}
             for t, f in files:
                 by_day.setdefault(t.date(), []).append((t, f))
@@ -1011,6 +1028,7 @@ def main(argv=None) -> int:
     p.add_argument("--range", nargs="*", default=None, metavar="PREFIX",
                    help="which months each folder holds (none: every top folder), with the first and last file")
     p.add_argument("--since", default="2025-01", help="first month checked by --range (YYYY-MM)")
+    p.add_argument("--days", metavar="YYYY-MM", help="files per day of a month in both folders, with gaps")
     p.add_argument("--bucket", help="another bucket at the same endpoint, for this run")
     p.add_argument("--buckets", action="store_true", help="the buckets these credentials can see")
     p.add_argument("--endpoint", help='the store for this run: a URL, or "aws" for plain AWS S3 (default: unimelb)')
