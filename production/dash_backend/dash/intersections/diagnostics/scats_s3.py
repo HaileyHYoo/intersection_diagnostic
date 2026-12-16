@@ -341,6 +341,8 @@ def credential_report(env_file: Path) -> list[str]:
     key = os.environ.get("AWS_ACCESS_KEY_ID", "")
     if key.startswith("ASIA") and not os.environ.get("AWS_SESSION_TOKEN"):
         lines.append("  the key id starts ASIA (temporary) but no AWS_SESSION_TOKEN is in use: it will be refused")
+    elif key.startswith("ASIA"):
+        lines.append("  the key id starts ASIA (temporary AWS key) and a session token is in use: it expires in hours")
     elif key.startswith("AKIA"):
         lines.append("  the key id starts AKIA (long-term AWS key): no session token is needed")
     elif key:

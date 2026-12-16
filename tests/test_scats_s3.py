@@ -125,3 +125,10 @@ def test_credential_report_shows_shell_winning(tmp_path, monkeypatch):
     text = "\n".join(scats_s3.credential_report(env))
     assert "SHELL VALUE WINS" in text and "only in .env" in text and "no AWS_SESSION_TOKEN" in text
     assert "tok" not in text.replace("token", "")
+
+
+def test_credential_report_temporary_key_with_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "ASIAKEYQS2M")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "tok")
+    text = "\n".join(scats_s3.credential_report(tmp_path / ".env"))
+    assert "temporary AWS key" in text and "not an AWS-style" not in text
