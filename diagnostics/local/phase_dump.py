@@ -79,7 +79,8 @@ def dump(source, settings, site: str, period, out_dir) -> tuple[str, list[Path]]
     site = ids.site(site)
     region = settings.region
     influx = source.influx
-    stamp = period.end.astimezone(period.end.tzinfo).strftime("%Y%m%d_%H%M")
+    stamp = period.local_end.strftime("%Y%m%d_%H%M") if hasattr(period, "local_end") else \
+        period.end.strftime("%Y%m%d_%H%M")              # the local end of the period (08:30, not 21:30 UTC)
     folder = Path(out_dir) / "phase_dump"
     folder.mkdir(parents=True, exist_ok=True)
     phase, pf = _wide(_rows(influx, "site_phase", site, region, period), ("CurrentPhase", "NextPhase"))
