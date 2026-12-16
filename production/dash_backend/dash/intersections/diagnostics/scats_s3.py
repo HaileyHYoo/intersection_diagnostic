@@ -6,8 +6,9 @@ The subsystem_status and strategic_monitor files are kept in the S3 bucket scats
     s3://scats-recent-signal/strategic-monitor/...                          the same layout
 
 File names are local (Melbourne) time; the files start on 22 Aug 2025. The minutes a report needs are listed by the
-day's name prefix ("subsystem-status/2026-12-08"), downloaded once into a local cache folder (the day-folder layout
-scats_files.py already reads) and indexed as before. The local folders (SCATS_SUBSYSTEM_STATUS_DIR, ...) stay the
+day's name prefix ("subsystem-status/2026-12-08"), read into memory a few at a time and condensed into the SQLite
+index; nothing else is written and an indexed minute is not read again (keep_files true keeps the files in a local
+cache folder instead). With the store unreachable, the minutes already indexed still count. The local folders (SCATS_SUBSYSTEM_STATUS_DIR, ...) stay the
 fallback when the store cannot be reached (no or expired credentials).
 
 Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN for temporary keys), from .env or the
@@ -38,6 +39,7 @@ DEFAULTS = {
     "day_folder": "",
     "cache_dir": "",
     "workers": 16,
+    "keep_files": False,      # False: files are read into memory, indexed and dropped; True: kept in cache_dir
 }
 ENV_PREFIX = {"subsystem_status": "SCATS_S3_SUBSYSTEM_STATUS_PREFIX",
               "strategic_monitor": "SCATS_S3_STRATEGIC_MONITOR_PREFIX"}
@@ -157,6 +159,69 @@ def day_keys(c: dict, kind: str, day: date, stamp, s3=None) -> list[tuple[dateti
                 out.append((t, k))
     _day_keys[memo] = sorted(out)
     return _day_keys[memo]
+
+
+class RemoteFile:
+    """A file in the store, read into memory when indexed (nothing is written to disk)."""
+    remote = True
+
+    def __init__(self, c: dict, key: str, s3=None):
+        self.c, self.key, self.s3 = c, key, s3
+        self.name = key.rsplit("/", 1)[-1]
+        self._data: bytes | None = None
+
+    def __repr__(self):
+        return f"RemoteFile(s3://{self.c['bucket']}/{self.key})"
+
+    def fetch(self) -> "RemoteFile":
+        if self._data is None:
+            self._data = client(self.c, self.s3).get_object(Bucket=self.c["bucket"], Key=self.key)["Body"].read()
+        return self
+
+    def read_bytes(self) -> bytes:
+        data = self.fetch()._data
+        self._data = None                                             # read once: the memory is freed at once
+        return data
+
+
+def ahead(items, workers: int = 16):
+    """Yield items in order, reading the store's files a few at a time in parallel ahead of use (local paths are
+    yielded as they are). At most `workers` files are held in memory."""
+    items = list(items)
+    if not any(getattr(x, "remote", False) for x in items):
+        yield from items
+        return
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futs = {}
+        for i in range(min(workers, len(items))):
+            if getattr(items[i], "remote", False):
+                futs[i] = pool.submit(items[i].fetch)
+        for i, x in enumerate(items):
+            j = i + workers
+            if j < len(items) and getattr(items[j], "remote", False):
+                futs[j] = pool.submit(items[j].fetch)
+            if i in futs:
+                try:
+                    futs.pop(i).result()
+                except Exception:  # noqa: BLE001 - the error comes back when the file is read, and is recorded
+                    pass
+            yield x
+
+
+def listed(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetime, stamp, s3=None) -> tuple[list, dict]:
+    """([(local time, RemoteFile)] named between two naive local times, {"found", "error"}) without downloading."""
+    c = config(scats_cfg)
+    out, info = [], {"found": 0, "error": None, "mode": "index only"}
+    try:
+        d = start_local.date()
+        while d <= end_local.date():
+            out += [(t, RemoteFile(c, k, s3)) for t, k in day_keys(c, kind, d, stamp, s3) if start_local <= t <= end_local]
+            d += timedelta(days=1)
+    except Exception as exc:  # noqa: BLE001 - the store is optional: the local files are read instead
+        info["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        return [], info
+    info["found"] = len(out)
+    return out, info
 
 
 def fetch(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetime, stamp, s3=None) -> dict:

@@ -117,7 +117,7 @@ def roots(cfg: dict, kind: str) -> list[Path]:
     """Where day folders are looked for: the cache of files downloaded from the store (scats_s3.py) first, then the
     local folder (the fallback)."""
     out = []
-    if scats_s3.enabled(cfg, kind):
+    if scats_s3.enabled(cfg, kind) and scats_s3.config(cfg).get("keep_files"):
         c = scats_s3.cache_root(cfg, kind)
         c.mkdir(parents=True, exist_ok=True)
         out.append(c)
@@ -217,8 +217,17 @@ def files_between(cfg: dict, kind: str, start_local: datetime, end_local: dateti
     """The files named between two naive local times (the day folders of both ends). With the store configured, the
     missing minutes are downloaded into the cache first."""
     if scats_s3.enabled(cfg, kind):
-        LAST_FETCH[kind] = scats_s3.fetch(cfg, kind, start_local, end_local,
-                                          lambda name: _stamp(name, cfg["file_name"]))
+        stamp = lambda name: _stamp(name, cfg["file_name"])          # noqa: E731
+        if not scats_s3.config(cfg).get("keep_files"):
+            remote, LAST_FETCH[kind] = scats_s3.listed(cfg, kind, start_local, end_local, stamp)
+            if remote:                                                # read into memory when indexed
+                return remote
+            if LAST_FETCH[kind]["error"]:                             # store unreachable: what is indexed still counts
+                done = _indexed(cfg, kind, start_local, end_local)
+                if done:
+                    return done
+        else:
+            LAST_FETCH[kind] = scats_s3.fetch(cfg, kind, start_local, end_local, stamp)
     days = {start_local.date() + timedelta(days=i) for i in range((end_local.date() - start_local.date()).days + 1)}
     out = []
     for d in sorted(days):
@@ -226,15 +235,45 @@ def files_between(cfg: dict, kind: str, start_local: datetime, end_local: dateti
     return out
 
 
+class _Indexed:
+    """A file already condensed into the index (its name is all that is needed; it is never read again)."""
+    remote = False
+
+    def __init__(self, name: str):
+        self.name = name
+
+
+def _indexed(cfg: dict, kind: str, start_local: datetime, end_local: datetime) -> list:
+    """[(local time, _Indexed)] of the files named in the window that the day indexes already hold."""
+    out, d = [], start_local.date()
+    while d <= end_local.date():
+        path = index_file(cfg, d) if kind == "subsystem_status" else sm_index_file(cfg, d)
+        if path.exists():
+            con = sqlite3.connect(path)
+            try:
+                for (name,) in con.execute("SELECT name FROM files"):
+                    t = _stamp(name, cfg["file_name"])
+                    if t is not None and start_local <= t <= end_local:
+                        out.append((t, _Indexed(name)))
+            finally:
+                con.close()
+        d += timedelta(days=1)
+    return sorted(out, key=lambda x: x[0])
+
+
 def available(cfg: dict, kind: str) -> bool:
     return scats_s3.enabled(cfg, kind) or root(cfg, kind) is not None
 
 
 # ------------------------------------------------------------------ records
-def load(path: Path) -> list:
-    opener = gzip.open if path.name.lower().endswith(".gz") else open
-    with opener(path, "rb") as f:
-        data = json.loads(f.read())
+def load(path) -> list:
+    if getattr(path, "remote", False):                                # a file of the store, read into memory
+        raw = path.read_bytes()
+        data = json.loads(gzip.decompress(raw) if path.name.lower().endswith(".gz") else raw)
+    else:
+        opener = gzip.open if path.name.lower().endswith(".gz") else open
+        with opener(path, "rb") as f:
+            data = json.loads(f.read())
     return data if isinstance(data, list) else list(data.values()) if isinstance(data, dict) else []
 
 
@@ -298,7 +337,7 @@ def _condense(paths: list[Path], zone: ZoneInfo) -> tuple[list[tuple], dict[str,
         r = open_runs.pop(key)
         rows.append((key[0], key[1], r[0], r[1], r[2], *r[3], *r[4]))
 
-    for p in paths:
+    for p in scats_s3.ahead(paths):
         try:
             recs = load(p)
         except Exception as exc:  # noqa: BLE001 - a broken file is recorded and skipped
@@ -505,7 +544,7 @@ def _sm_condense(paths: list[Path], zone: ZoneInfo):
             if pc:
                 split[(region, sub, q, json.dumps(pc))] += 1
 
-    for p in paths:
+    for p in scats_s3.ahead(paths):
         try:
             recs = load(p)
         except Exception as exc:  # noqa: BLE001

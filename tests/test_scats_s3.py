@@ -24,13 +24,17 @@ class FakeS3:
             return {"CommonPrefixes": [{"Prefix": d} for d in sorted(dirs)], "Contents": [{"Key": k} for k in files]}
         return {"Contents": [{"Key": k} for k in keys]}
 
+    def get_object(self, Bucket, Key):
+        self.downloads.append(Key)
+        return {"Body": io.BytesIO(self.objects[Key])}
+
     def download_file(self, bucket, key, dest):
         self.downloads.append(key)
         with open(dest, "wb") as f:
             f.write(self.objects[key])
 
 
-def _cfg(tmp_path, monkeypatch, local="", day_folder="{date}"):
+def _cfg(tmp_path, monkeypatch, local="", day_folder="{date}", keep=True):
     monkeypatch.setenv("SCATS_S3_SUBSYSTEM_STATUS_PREFIX", "scats/subsystem_status")
     monkeypatch.setenv("SCATS_S3_STRATEGIC_MONITOR_PREFIX", "off")
     monkeypatch.setenv("SCATS_CACHE_DIR", str(tmp_path / "cache"))
@@ -40,7 +44,7 @@ def _cfg(tmp_path, monkeypatch, local="", day_folder="{date}"):
     else:
         monkeypatch.delenv("SCATS_SUBSYSTEM_STATUS_DIR", raising=False)
     scats_s3._day_keys.clear()
-    return sf.config({"scats_files": {"s3": {"day_folder": day_folder}}})
+    return sf.config({"scats_files": {"s3": {"day_folder": day_folder, "keep_files": keep}}})
 
 
 def test_period_downloaded_into_cache(tmp_path, monkeypatch):
@@ -134,23 +138,38 @@ def test_credential_report_temporary_key_with_token(tmp_path, monkeypatch):
     assert "temporary AWS key" in text and "not an AWS-style" not in text
 
 
-def test_flat_layout_of_the_scats_bucket(tmp_path, monkeypatch):
-    """s3://scats-recent-signal/subsystem-status/<local time>.json, no day folders (the default)."""
+def test_flat_layout_index_only(tmp_path, monkeypatch):
+    """s3://scats-recent-signal/subsystem-status/<local time>.json, no day folders (the default): the files are read
+    into memory and indexed, nothing is saved, an indexed minute is not read again, and with the store unreachable
+    the indexed minutes still count."""
     objs = {"subsystem-status/": b"",
             "subsystem-status/2026-12-07 23-59-40.json": b"[]",
             "subsystem-status/2026-12-08 08-00-42.json": b"[]",
-            "subsystem-status/2026-12-08 08-01-24.json": b"[]",
+            "subsystem-status/2026-12-08 08-01-24.json.gz": __import__("gzip").compress(b"[]"),
             "subsystem-status/2026-12-08 09-00-00.json": b"[]"}
     fake = FakeS3(objs)
     monkeypatch.setattr(scats_s3, "client", lambda c, s3=None: fake)
     monkeypatch.delenv("SCATS_S3_SUBSYSTEM_STATUS_PREFIX")
     monkeypatch.setenv("SCATS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCATS_INDEX_DIR", str(tmp_path / "index"))
     monkeypatch.delenv("SCATS_SUBSYSTEM_STATUS_DIR", raising=False)
     scats_s3._day_keys.clear()
     cfg = sf.config({})
     c = scats_s3.config(cfg)
-    assert (c["bucket"], c["endpoint_url"], c["prefix"]["subsystem_status"]) == ("scats-recent-signal", "",
-                                                                                 "subsystem-status")
-    files = sf.files_between(cfg, "subsystem_status", datetime(2026, 12, 8, 7, 59), datetime(2026, 12, 8, 8, 30))
-    assert [p.name for _, p in files] == ["2026-12-08 08-00-42.json", "2026-12-08 08-01-24.json"]
-    assert sf.files_of_day(cfg, "subsystem_status", date(2026, 12, 8))[0][1].parent.name == "subsystem_status_2026-12-08"
+    assert (c["bucket"], c["endpoint_url"], c["prefix"]["subsystem_status"], c["keep_files"]) == (
+        "scats-recent-signal", "", "subsystem-status", False)
+    a, b = datetime(2026, 12, 8, 7, 59), datetime(2026, 12, 8, 8, 30)
+    files = sf.files_between(cfg, "subsystem_status", a, b)
+    assert [f.name for _, f in files] == ["2026-12-08 08-00-42.json", "2026-12-08 08-01-24.json.gz"]
+    assert sf.build(cfg, date(2026, 12, 8), files)["indexed"] == 2
+    assert len(fake.downloads) == 2 and not (tmp_path / "cache").exists()
+    assert sf.build(cfg, date(2026, 12, 8), sf.files_between(cfg, "subsystem_status", a, b))["indexed"] == 0
+    assert len(fake.downloads) == 2
+
+    def broken(c, s3=None):
+        raise RuntimeError("ExpiredToken")
+    monkeypatch.setattr(scats_s3, "client", broken)
+    scats_s3._day_keys.clear()
+    left = sf.files_between(cfg, "subsystem_status", a, b)
+    assert [f.name for _, f in left] == ["2026-12-08 08-00-42.json", "2026-12-08 08-01-24.json.gz"]
+    assert "ExpiredToken" in sf.LAST_FETCH["subsystem_status"]["error"]

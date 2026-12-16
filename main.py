@@ -535,14 +535,17 @@ def cmd_scats_index(args):
     day, last = date.fromisoformat(args.date), date.fromisoformat(args.to or args.date)
     while day <= last:
         a, b = datetime.combine(day, datetime.min.time()), datetime.combine(day, datetime.max.time())
+        files = {}
         for kind in sf.KINDS:
-            if sf.scats_s3.enabled(cfg, kind):                       # download the day from the store first
-                sf.files_between(cfg, kind, a, b)
+            if sf.scats_s3.enabled(cfg, kind):                       # the day's files in the store (or the cache)
+                files[kind] = [x for x in sf.files_between(cfg, kind, a, b) if x[0].date() == day]
                 print(day, kind, "store:", sf.LAST_FETCH.get(kind))
         if sf.available(cfg, "subsystem_status"):
-            print(day, sf.build(cfg, day, progress=_progress(str(day))), "->", sf.index_file(cfg, day))
+            print(day, sf.build(cfg, day, files.get("subsystem_status"), progress=_progress(str(day))), "->",
+                  sf.index_file(cfg, day))
         if sf.available(cfg, "strategic_monitor"):
-            print(day, sf.sm_build(cfg, day, progress=_progress(f"{day} strategic")), "->", sf.sm_index_file(cfg, day))
+            print(day, sf.sm_build(cfg, day, files.get("strategic_monitor"), progress=_progress(f"{day} strategic")),
+                  "->", sf.sm_index_file(cfg, day))
         day += timedelta(days=1)
 
 
@@ -634,7 +637,13 @@ def cmd_scats_s3(args):
                 print(f"{end} {kind}: no prefix set")
                 continue
             files = sf.files_between(cfg, kind, a, b)
-            print(f"{end} {kind}: store {sf.LAST_FETCH.get(kind)}; files in the cache {len(files)}")
+            print(f"{end} {kind}: store {sf.LAST_FETCH.get(kind)}; files for the period {len(files)}")
+            by_day = {}
+            for t, f in files:
+                by_day.setdefault(t.date(), []).append((t, f))
+            build = sf.build if kind == "subsystem_status" else sf.sm_build
+            for day, fs in sorted(by_day.items()):
+                print(f"  {day} index:", build(cfg, day, fs, progress=_progress(f"  {day} {kind}")))
 
 
 def cmd_coordination_check(args):
