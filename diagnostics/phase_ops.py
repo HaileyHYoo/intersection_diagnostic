@@ -26,7 +26,7 @@ from statistics import median
 
 from . import ids
 
-DEFAULTS = {"enabled": True, "slack_s": 1.5, "min_cycles": 5, "full_share": 0.9, "usual_full_max": 0.5,
+DEFAULTS = {"enabled": True, "relations": True, "slack_s": 1.5, "min_cycles": 5, "full_share": 0.9, "usual_full_max": 0.5,
             "gapped_share": 0.5}
 
 

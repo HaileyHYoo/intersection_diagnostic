@@ -273,7 +273,7 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
     # gapping out in 18 of 20); or an approach's queue grew while its phases still gapped out (spare green)
     from . import phase_ops as po_mod
     po = ev.get("phase_ops")
-    if po and po.get("available"):
+    if po and po.get("available") and po_mod.settings(rules)["relations"]:
         psets = {k: p for k, p in phase_sets(site, ev.get("quarter_view")).items() if not p.startswith("share")}
         done = set()
         for label, ph in psets.items():
