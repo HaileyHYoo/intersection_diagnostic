@@ -310,3 +310,42 @@ def whoami(c: dict) -> str:
         except Exception as exc:  # noqa: BLE001
             text += f"; AWS identity check failed: {type(exc).__name__}: {str(exc)[:160]}"
     return text
+
+
+AWS_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_DEFAULT_PROFILE")
+
+
+def _tail(v: str | None, n: int = 4) -> str:
+    return f"...{v[-n:]}" if v else "-"
+
+
+def credential_report(env_file: Path) -> list[str]:
+    """Where the AWS credentials come from, without showing them: for each variable whether the .env file has it,
+    whether the running environment has it, and whether the two agree (python-dotenv does not override a variable
+    already set in the shell). Key ids starting AKIA are long-term keys; ASIA are temporary keys that need
+    AWS_SESSION_TOKEN."""
+    try:
+        from dotenv import dotenv_values
+        file_vals = dotenv_values(env_file) if env_file.exists() else {}
+    except ImportError:
+        file_vals = {}
+    lines = [f".env file: {env_file} ({'found' if env_file.exists() else 'NOT FOUND'})"]
+    for v in AWS_VARS:
+        f, e = file_vals.get(v), os.environ.get(v)
+        if not f and not e:
+            continue
+        state = ("same" if f == e else "SHELL VALUE WINS over .env" if f and e else
+                 "only in .env (not loaded?)" if f else "only in the shell, not in .env")
+        show = (lambda x: f"{x[:4]}{_tail(x)}") if v == "AWS_ACCESS_KEY_ID" else (lambda x: f"set ({len(x)} chars)")
+        lines.append(f"  {v}: .env {show(f) if f else '-'}; in use {show(e) if e else '-'}; {state}")
+    key = os.environ.get("AWS_ACCESS_KEY_ID", "")
+    if key.startswith("ASIA") and not os.environ.get("AWS_SESSION_TOKEN"):
+        lines.append("  the key id starts ASIA (temporary) but no AWS_SESSION_TOKEN is in use: it will be refused")
+    elif key.startswith("AKIA"):
+        lines.append("  the key id starts AKIA (long-term AWS key): no session token is needed")
+    elif key:
+        lines.append("  the key id is not an AWS-style id (AKIA/ASIA): it may be a key of another store (e.g. unimelb)")
+    home = Path.home() / ".aws" / "credentials"
+    if home.exists():
+        lines.append(f"  {home} exists too (used only when the variables are not set)")
+    return lines

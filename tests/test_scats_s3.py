@@ -115,3 +115,13 @@ def test_find_by_name_across_folders():
 def test_endpoint_aws_means_plain_s3(monkeypatch):
     monkeypatch.setenv("SCATS_S3_ENDPOINT_URL", "aws")
     assert scats_s3.config({})["endpoint_url"] == ""
+
+
+def test_credential_report_shows_shell_winning(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("AWS_ACCESS_KEY_ID=ASIAFILEKEY1234\nAWS_SESSION_TOKEN=tok\n")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "ASIASHELLKEY8FZ6")
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    text = "\n".join(scats_s3.credential_report(env))
+    assert "SHELL VALUE WINS" in text and "only in .env" in text and "no AWS_SESSION_TOKEN" in text
+    assert "tok" not in text.replace("token", "")

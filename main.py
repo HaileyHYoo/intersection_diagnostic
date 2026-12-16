@@ -561,6 +561,8 @@ def cmd_scats_s3(args):
         c["endpoint_url"] = "" if args.endpoint.lower() in ("aws", "none", "-", "") else args.endpoint
         scats_s3._clients.clear()
         print(f"endpoint for this run: {c['endpoint_url'] or 'AWS S3'}")
+    for line in scats_s3.credential_report(Path(getattr(args, "env", None) or ROOT / ".env")):
+        print(line)
     print("credentials:", scats_s3.whoami(c))
     if args.bucket:
         c["bucket"] = args.bucket
