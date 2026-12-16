@@ -565,3 +565,19 @@ capacity limit, Strong). Its strategic statement now says "Region FT4 sends no s
 "the subsystem is not in the files". 2606 Ballarat Road: the TomTom eastbound approach is not tied to the site's
 Ballarat Road [SE] link in the mapping file, so its green failure (182 s against 37 s, 4 vehicles) is not a relation;
 the reading still came from the link speed (9.0 against 20.4 km/h).
+
+## 25. Update of 16 Dec 2026: the LLM-led diagnosis deals with every large change, and gets one repair round
+
+From the review of 5092 (26 Nov 20:00): the report was right on Werribee Street [NW] but wrote "No other reading is
+supported" although Werribee Street [SE] carried 52% more vehicles and the cycle was 130 s against a usual 90 s, and it
+gave the cycle without its usual value.
+- Coverage (`d001_led.coverage`, checked in `validate`): when the cycle length is outside its range, What the data show
+  must give its usual value; when an approach carried 30% or more above usual outside its range and the reading is not
+  demand, at least one other reading is required. The prompt asks the other readings to deal with every large change
+  the most likely reading leaves unexplained.
+- A "Queues:" fact when two or more TomTom approaches, screened or not, had a mean queue at least three times usual and
+  150 m longer (5092: Werribee Street [NW] 576 m against 70 m, Watton Street westbound 526 m against 93 m): a wider cause
+  (incident, event, blocked road downstream) is possible.
+- One repair round: an answer rejected by the checks (validation, contradiction or causal wording) is sent back once
+  with the problems found; only if the second answer also fails does the report fall back to the code reading
+  (2869 at 17:00 fell back for one wrong word). `led.repaired` records it. At most one more LLM call per Red click.

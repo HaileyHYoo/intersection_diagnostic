@@ -581,3 +581,11 @@ gave the cycle without its usual value.
 - One repair round: an answer rejected by the checks (validation, contradiction or causal wording) is sent back once
   with the problems found; only if the second answer also fails does the report fall back to the code reading
   (2869 at 17:00 fell back for one wrong word). `led.repaired` records it. At most one more LLM call per Red click.
+
+Follow-up (run of 16 Dec 2026 10:54, 12 chosen sites at 26 Nov 08:00-20:00, 14 Red reports): 13 LLM-led answers
+passed (one after the repair round, 338); 5092 now gives the cycle against its usual 90 s, answers the Werribee Street
+[SE] rise in an other reading and names the queues on Werribee Street [NW] and westbound Watton Street as a wider
+constraint; 2869 (code report on 15 Dec) is LLM-led; the odd other reading at 4563 is gone. Fixes: `cycle_set_elsewhere`
+needs the site's own demand not to have risen (338: Mitcham Road +84% and a subsystem DS of 98 against 60 were read as a
+subsystem decision); What the data show may run to 70 words (2101 fell back at 93 words after the repair, the limit with
+tolerance being 91).

@@ -30,7 +30,8 @@ CITE_ONE = re.compile(r"E(\d+)")
 CAUSAL = re.compile(r"\b(caused|causes|because of|due to|proves?|proven)\b", re.I)
 STRENGTH = {"High": "Strong", "Medium": "Moderate", "Low": "Weak"}
 # the report's length (review of 4 Dec 2026: the current diagnosis is about 200 words, its checks about 100)
-LIMITS = {"what_the_data_show": (3, 65), "reasoning": (2, 60), "alternative": (1, 25), "check": (1, 40)}
+# what the data show: 70 words (16 Dec 2026), since it must now give the cycle against its usual value
+LIMITS = {"what_the_data_show": (3, 70), "reasoning": (2, 60), "alternative": (1, 25), "check": (1, 40)}
 
 SYSTEM = """You are a senior SCATS traffic-signal engineer. Deterministic screening flagged one intersection Red: its
 traffic and its signal operation both differ from the site's own history for this weekday and time. Diagnose it for
@@ -93,7 +94,7 @@ Write plainly, as in a short engineering report (UK spelling, no field names or 
 - Name approaches exactly as in the facts.
 
 Return JSON only:
-{"what_the_data_show": "the findings that matter, most important first: at most 3 sentences, 65 words",
+{"what_the_data_show": "the findings that matter, most important first: at most 3 sentences, 70 words",
  "most_likely": {"category": "<key>", "confidence": "High|Medium|Low",
                  "reasoning": "why this reading, from the facts: at most 2 sentences, 60 words"},
  "alternatives": [{"category": "<key>", "why_less_likely": "one sentence of at most 25 words"}],

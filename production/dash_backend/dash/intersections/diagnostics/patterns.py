@@ -377,7 +377,10 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
     # ---- control: the cycle set by an SA of a married subsystem (strategic_monitor files, 14 Dec 2026)
     from . import strategic as sm_mod
     elsewhere = sm_mod.points(ctx.get("strategic"), rules)["partner_set_cycle"]
-    if elsewhere and (cl["status"] == ABNORMAL or site["q3"]["components"]["cycle_stability"]["status"] == ABNORMAL):
+    # only when the site's own demand did not rise (338 on 26 Nov 2026: Mitcham Road +84% and the subsystem DS 98
+    # against 60 were read as a subsystem decision because of "not at this site")
+    if elsewhere and (cl["status"] == ABNORMAL or site["q3"]["components"]["cycle_stability"]["status"] == ABNORMAL) \
+            and not_rising(site, rules):
         add("cycle_set_elsewhere", None,
             f"{elsewhere[0].upper() + elsewhere[1:]}: the cycle followed demand elsewhere, not at this site.",
             f"Check in SCATS History for {window} why the married subsystem's SA set the common cycle and whether the "
