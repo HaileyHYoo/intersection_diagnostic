@@ -455,3 +455,26 @@ class PhaseListTests(unittest.TestCase):
         sh = readings.phase_shifts(ev, view)
         n = next(x for x in sh if x["approaches"] == ["N"])
         self.assertIn("S", n["other_approaches"])
+
+
+class LowerDemandTests(unittest.TestCase):
+    """361 at 08:00 on 15 Dec 2026: every approach below usual at the end of the school year and the cycle shorter
+    (93 s against 118 s): SCATS adapting to lower demand, not opposed by "no approach carried more vehicles"."""
+
+    def test_shorter_cycle_with_lower_volume_reads_as_demand(self):
+        import copy
+        site = copy.deepcopy(SITE)
+        site["q1"]["approaches"] = [row(E, "Bell Street [E]", 400.0, 571.0, 552.5, 607.0, "ABNORMAL", "LOW"),
+                                    row(W, "Bell Street [W]", 480.0, 651.5, 610.5, 697.5, "ABNORMAL", "LOW")]
+        site["q3"]["components"]["cycle_length"] = row(None, None, 93.0, 120.0, 118.0, 121.0, "ABNORMAL", "LOW", 5)
+        site["q3"]["components"]["phase_service"]["approaches"] = [
+            row(E, "Bell Street [E]", 75.0, 75.1, 67.8, 76.7, "NORMAL", None, 5),
+            row(W, "Bell Street [W]", 100.0, 92.5, 92.3, 100.0, "NORMAL", None, 5)]
+        ev = d001.evidence(site, {"local": "Tue 15 Dec 2026 08:00-08:30"}, None, None,
+                           subsystems.context("3055", lambda no: None))
+        self.assertTrue(readings.lower_demand(ev))
+        table = {r["key"]: r for r in ev["readings"]}
+        self.assertIn("demand", table)
+        self.assertEqual(ev["readings"][0]["key"], "demand")
+        self.assertNotIn("no assessed approach carried more vehicles than usual", " ".join(table["demand"]["against"]))
+        self.assertIn("lower volumes", readings.check_for(table["demand"], ev, "08:00-08:30"))

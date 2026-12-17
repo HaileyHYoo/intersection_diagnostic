@@ -28,6 +28,16 @@ MORE_LESS = {"HIGH": ("higher", "longer", "more green"), "LOW": ("lower", "short
 KPI_FIELDS = {"cycle_length_s": "AvgCycle", "cycle_cv_pct": "CycleCvPct", "cycle_stability": "CycleStability"}
 
 
+
+
+def lower_demand(ev: dict) -> bool:
+    """SCATS adapting to lower demand: the cycle shorter than usual, some approach carrying fewer vehicles than usual
+    and none more."""
+    cl = (ev.get("signal") or {}).get("cycle_length_s") or {}
+    ab = ((ev.get("traffic") or {}).get("abnormal_approaches")) or []
+    return (cl.get("status") == "ABNORMAL" and cl.get("direction") == "LOW"
+            and any(a.get("direction") == "LOW" for a in ab) and not any(a.get("direction") == "HIGH" for a in ab))
+
 def _r(x, d=1):
     return None if x is None else round(float(x), d)
 
@@ -708,7 +718,9 @@ def readings(ev: dict) -> list[dict]:
         if p["reading"] in ("capacity", "data", "plan") and p["key"] != "saturated_below_required" \
                 and p["key"] not in COORDINATION:
             con["demand"].append(f"{p['approach'] or 'the cycle'} changed while its demand did not rise")
-    if ev.get("demand_not_rising") and pro["demand"]:
+    # a shorter cycle with lower volume is SCATS adapting to lower demand (361 at 08:00 on 15 Dec 2026: every approach
+    # below usual at the end of the school year, the cycle 93 s against 118 s): "no approach rose" does not oppose it
+    if ev.get("demand_not_rising") and pro["demand"] and not lower_demand(ev):
         con["demand"].append("no assessed approach carried more vehicles than usual")
     if ev.get("road_unaffected"):
         for key in ("capacity", "event"):
@@ -790,6 +802,10 @@ def check_for(r: dict, ev: dict, window: str) -> str | None:
         return (f"Check for {window} whether the cycle was at its maximum and which phases ran to their maximum, and "
                 "whether a queue reached back from the downstream junction; if it recurs, review the maximum cycle and "
                 "the coordination with the downstream site.")
+    if r["key"] == "demand" and lower_demand(ev):
+        return (f"Confirm that the lower volumes for {window} are real (the other detectors, TomTom, the same weekday "
+                "of the following week); if the lower demand persists (end of the school year, holidays), the reference "
+                "weeks no longer describe this time and no signal action is needed for the shorter cycle.")
     if r["key"] == "demand" and not any(a["direction"] == "HIGH" for a in ev["traffic"]["abnormal_approaches"]):
         return (f"Confirm in SCATS History for {window} which phases ran to their maximum and how saturated the "
                 "strategic approaches were, and compare with the usual weekday; if it recurs, review whether the plan's "

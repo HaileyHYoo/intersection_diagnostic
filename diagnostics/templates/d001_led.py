@@ -54,8 +54,10 @@ How to judge:
   unchanged saturation; a phase that did not run): weigh them first.
 - "Within usual:" facts say what did not change; "Size:" says every finding is small. When the changes are small and
   road users were not worse off, say so and give Low confidence: the right check is to monitor.
-- Read "demand" only when some approach carried more vehicles than usual. A detector's low count cannot explain a
-  volume above usual.
+- Read "demand" when some approach carried more vehicles than usual, or when volumes were below usual and the cycle
+  was shorter with them while road users were not worse off: SCATS adapting to lower demand (end of the school year,
+  holidays) is a demand reading, not a local controller response. A detector's low count cannot explain a volume
+  above usual.
 - Use the quarter-hours for timing, the phases and their shares for who gained or lost green, the subsystem's
   saturation against its required and active cycle, the history at this time, and TomTom against its usual values.
 - A "Coordination:" fact is the subsystem's control state from SCATS: married to a neighbouring subsystem (a common
