@@ -4,7 +4,8 @@ The intersection chatbot reads the same sheets (one JSON per site, written weekl
 the arm and lane of each detector, so that a strategic approach (SA) whose detectors sit on no matched road link can
 still be named by its arm ("Victoria Street (arm 3, W)"). The road link itself comes from the graph (sa_mapping.py).
 
-Where the sheets are, as in the chatbot (the environment wins; OPERATIONAL_SHEET_* or the older SITE_GRAPHICS_*):
+In the production backend the backend's own OperationalSheetClient is used (as arms.py does for LinkSpeed.arm),
+so its configuration and credentials apply. Locally, where the sheets are, as in the chatbot (the environment wins; OPERATIONAL_SHEET_* or the older SITE_GRAPHICS_*):
 
     OPERATIONAL_SHEET_LOCAL_DIR      a folder of <site>.json files (offline; read first when set)
     OPERATIONAL_SHEET_S3_BUCKET      default 4320-aimes-ecosystem
@@ -90,11 +91,29 @@ def _dates() -> tuple[str, ...]:
     return tuple(sorted((d for d in out if DATE.match(d)), reverse=True))
 
 
+def _host_sheet(site) -> dict | None:
+    """In the production backend: the backend's own OperationalSheetClient (as arms.py and its TomTom layer), with
+    the chatbot's configuration and credentials. None outside it."""
+    from . import arms
+    modules = arms._modules()
+    if modules is None:
+        return None
+    with arms._lock:
+        if arms._client is None:
+            arms._client = modules[0](region_tag=_cfg("DEFAULT_REGION", "AU-VIC-Melbourne"))
+    found = arms._client.get_site(site_key(site))
+    return found[0] if found else None
+
+
 @lru_cache(maxsize=256)
 def load(site) -> dict | None:
-    """The site's sheet (dict) or None (no sheet, no access): never raises."""
+    """The site's sheet (dict) or None (no sheet, no access): never raises. In the production backend the backend's
+    own client is used; locally the folder or the store below."""
     name = f"{site_key(site)}.json"
     try:
+        host = _host_sheet(site)
+        if host is not None:
+            return host
         local = _cfg("OPERATIONAL_SHEET_LOCAL_DIR")
         if local:
             p = Path(local) / name

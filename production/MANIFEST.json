@@ -23,7 +23,7 @@
     "llm.py": "61c34ac532175c51df39dfbb078b58e3f352a178b68887644b1e7ff6fc534106",
     "measures.py": "024f1c0dff68a9e4fde0a90513a7a24610891f192056b2ad4f878ba6e3beb608",
     "names.py": "66a4d593373347d1b46e9f6b44975ee5b056b36e39a2f2306a38368b86d732ca",
-    "operational_sheet.py": "8b82b4df338638085482942fc2d950ee08a7f5d1194c40930f4f6739cbdca38a",
+    "operational_sheet.py": "d068a640b791aa2103db854acab2ee125a4cc5c2fb890a63089c33c842162635",
     "patterns.py": "8e881c8a6a1ca66ced90de25a37d70f8daa9a714e1dd487e0f4293c616e2cf1a",
     "persistence.py": "4cf21c18e3df8fa7fc680072b9e0734fb1f61849bff4993d1922fec7ed6f8702",
     "phase_ops.py": "150f7b3c2de40fb52d60afbd55febf98cffdff497eaeaf2ecef3ad6c36015112",
