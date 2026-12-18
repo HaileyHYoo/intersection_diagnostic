@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1069" viewBox="0 0 1640 1069" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1640" height="1069" fill="#fff"/>
+<defs><marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C0504D"/></marker></defs>
+<text x="20" y="30" font-size="14" font-weight="600" fill="#4B5563" letter-spacing="0.3">SCATS STORE – FIELDS THE DIAGNOSIS USES</text>
+<text x="545" y="30" font-size="14" font-weight="600" fill="#4B5563" letter-spacing="0.3">PROPOSED INFLUXDB STORAGE</text>
+<text x="1195" y="30" font-size="14" font-weight="600" fill="#4B5563" letter-spacing="0.3">USED IN THE RED DIAGNOSIS</text>
+<text x="20" y="70" font-size="15" font-weight="700" fill="#2A8C8C">subsystem-status<tspan font-size="12" font-weight="400" fill="#4B5563">   s3://scats-recent-signal/subsystem-status/  ·  ~3,900 subsystems, every 0.7 min</tspan></text>
+<text x="20" y="717" font-size="15" font-weight="700" fill="#2A8C8C">strategic-monitor<tspan font-size="12" font-weight="400" fill="#4B5563">   s3://scats-recent-signal/strategic-monitor/  ·  headers up to 14 min late</tspan></text>
+<path d="M440,149.0 C492.5,149.0 492.5,183.0 545,183.0" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,266.5 C492.5,266.5 492.5,183.0 545,183.0" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,384.0 C492.5,384.0 492.5,183.0 545,183.0" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,510.0 C492.5,510.0 492.5,183.0 545,183.0" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,636.0 C492.5,636.0 492.5,183.0 545,183.0" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,787.5 C492.5,787.5 492.5,469.6666666666667 545,469.6666666666667" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,997.0 C492.5,997.0 492.5,469.6666666666667 545,469.6666666666667" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M440,896.5 C492.5,896.5 492.5,722.3333333333334 545,722.3333333333334" stroke="#2A8C8C" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,183.0 C1140.0,183.0 1140.0,123.5 1195,123.5" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,183.0 C1140.0,183.0 1140.0,297.2 1195,297.2" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,183.0 C1140.0,183.0 1140.0,470.9 1195,470.9" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,183.0 C1140.0,183.0 1140.0,644.5999999999999 1195,644.5999999999999" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,469.6666666666667 C1140.0,469.6666666666667 1140.0,826.8 1195,826.8" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,469.6666666666667 C1140.0,469.6666666666667 1140.0,1009.0 1195,1009.0" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,722.3333333333334 C1140.0,722.3333333333334 1140.0,826.8 1195,826.8" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,722.3333333333334 C1140.0,722.3333333333334 1140.0,1009.0 1195,1009.0" stroke="#D9822B" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,983.5 C1140.0,983.5 1140.0,826.8 1195,826.8" stroke="#C0504D" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<path d="M1085,983.5 C1140.0,983.5 1140.0,1009.0 1195,1009.0" stroke="#C0504D" stroke-width="10" stroke-opacity="0.25" fill="none"/>
+<rect x="20" y="92" width="420" height="114" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="92" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="112" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="113" font-size="15" font-weight="700" fill="#fff">Cycle and saturation</text>
+<text x="32" y="142" font-size="13.5" fill="#1d2433">DegreeOfSaturation, ActiveCycleLength,</text>
+<text x="32" y="159" font-size="13.5" fill="#1d2433">RequiredCycleLength (already in InfluxDB)</text>
+<text x="32" y="176" font-size="13.5" fill="#1d2433">CycleLengthData.NominalCycleLength</text>
+<text x="32" y="193" font-size="13.5" fill="#1d2433">CriticalSite</text>
+<rect x="20" y="218" width="420" height="97" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="218" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="238" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="239" font-size="15" font-weight="700" fill="#fff">Coordination</text>
+<text x="32" y="268" font-size="13.5" fill="#1d2433">MarriageStatus.MarriageDivorceStatus</text>
+<text x="32" y="285" font-size="13.5" fill="#1d2433">LinkPlanSite, LinkPlanOffset,</text>
+<text x="32" y="302" font-size="13.5" fill="#1d2433">LinkPlanPhase.Phase</text>
+<rect x="20" y="327" width="420" height="114" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="327" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="347" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="348" font-size="15" font-weight="700" fill="#fff">Plans</text>
+<text x="32" y="377" font-size="13.5" fill="#1d2433">LinkPlanData.ActiveLinkPlan</text>
+<text x="32" y="394" font-size="13.5" fill="#1d2433">SubsystemPlanData.ActiveSubsystemPlanNo</text>
+<text x="32" y="411" font-size="13.5" fill="#1d2433">VotedLinkPlan, VotedSubsystemPlan,</text>
+<text x="32" y="428" font-size="13.5" fill="#1d2433">MarriageStatus.MarriageDivorceVote</text>
+<rect x="20" y="453" width="420" height="114" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="453" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="473" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="474" font-size="15" font-weight="700" fill="#fff">Locks and fixed time</text>
+<text x="32" y="503" font-size="13.5" fill="#1d2433">LockFlag of CycleLengthData, SubsystemPlanData,</text>
+<text x="32" y="520" font-size="13.5" fill="#1d2433">LinkPlanData, OffsetData, MarriageStatus</text>
+<text x="32" y="537" font-size="13.5" fill="#1d2433">FixedTimeFlag of the first three</text>
+<text x="32" y="554" font-size="13.5" fill="#1d2433">FallbackTime</text>
+<rect x="20" y="579" width="420" height="114" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="579" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="599" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="600" font-size="15" font-weight="700" fill="#fff">Operator commands</text>
+<text x="32" y="629" font-size="13.5" fill="#1d2433">UserAppliedCycleLength, …SubsystemPlan,</text>
+<text x="32" y="646" font-size="13.5" fill="#1d2433">…LinkPlan, …LinkPlanOffset,</text>
+<text x="32" y="663" font-size="13.5" fill="#1d2433">…MarriageDivorce, …FixedTimePlan</text>
+<text x="32" y="680" font-size="13.5" fill="#1d2433">each with its *Duration (s; −1 = no end)</text>
+<rect x="20" y="739" width="420" height="97" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="739" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="759" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="760" font-size="15" font-weight="700" fill="#fff">Header (per subsystem)</text>
+<text x="32" y="789" font-size="13.5" fill="#1d2433">DateTime, Region, SubSystem</text>
+<text x="32" y="806" font-size="13.5" fill="#1d2433">DS, ActualCycleTime, Married</text>
+<text x="32" y="823" font-size="13.5" fill="#1d2433">SACrlCycleTime (the SA that set the cycle)</text>
+<rect x="20" y="848" width="420" height="97" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="848" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="868" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="869" font-size="15" font-weight="700" fill="#fff">SA records (per site and SA)</text>
+<text x="32" y="898" font-size="13.5" fill="#1d2433">SiteNo, SALKNo</text>
+<text x="32" y="915" font-size="13.5" fill="#1d2433">LaneData[].DS (highest lane)</text>
+<text x="32" y="932" font-size="13.5" fill="#1d2433">PhaseTime, Phases, SAContributes</text>
+<rect x="20" y="957" width="420" height="80" rx="5" fill="#fff" stroke="#2A8C8C" stroke-width="2"/>
+<rect x="20" y="957" width="420" height="30" rx="5" fill="#2A8C8C"/>
+<rect x="20" y="977" width="420" height="10" fill="#2A8C8C"/>
+<text x="32" y="978" font-size="15" font-weight="700" fill="#fff">SplitPlan</text>
+<text x="32" y="1007" font-size="13.5" fill="#1d2433">TimeForPhases: phase shares in %</text>
+<text x="32" y="1024" font-size="13.5" fill="#1d2433">(first value − 128 = phase A)</text>
+<rect x="545" y="92" width="540" height="182" rx="5" fill="#fff" stroke="#D9822B" stroke-width="2"/>
+<rect x="545" y="92" width="540" height="30" rx="5" fill="#D9822B"/>
+<rect x="545" y="112" width="540" height="10" fill="#D9822B"/>
+<text x="557" y="113" font-size="15" font-weight="700" fill="#fff">scats / subsystem_status  (extend)</text>
+<text x="557" y="142" font-size="13.5" fill="#1d2433">tags: Region, RegionNo, SubsystemNo, CriticalSite</text>
+<text x="557" y="159" font-size="13.5" fill="#1d2433">now: DegreeOfSaturation, ActiveCycleLength, RequiredCycleLength</text>
+<text x="557" y="176" font-size="13.5" fill="#1d2433">add: NominalCycleLength, MarriageDivorceStatus,</text>
+<text x="557" y="193" font-size="13.5" fill="#1d2433">LinkPlanSite, LinkPlanOffset, LinkPlanPhase, ActiveLinkPlan,</text>
+<text x="557" y="210" font-size="13.5" fill="#1d2433">ActiveSubsystemPlanNo, the LockFlags and FixedTimeFlags,</text>
+<text x="557" y="227" font-size="13.5" fill="#1d2433">the UserApplied* values and their Durations,</text>
+<text x="557" y="244" font-size="13.5" fill="#1d2433">VotedLinkPlan, VotedSubsystemPlan, MarriageDivorceVote, FallbackTime</text>
+<text x="557" y="261" font-size="13.5" fill="#1d2433">write: when the control state changes + every 5 min</text>
+<rect x="545" y="412.6666666666667" width="540" height="114" rx="5" fill="#fff" stroke="#D9822B" stroke-width="2"/>
+<rect x="545" y="412.6666666666667" width="540" height="30" rx="5" fill="#D9822B"/>
+<rect x="545" y="432.6666666666667" width="540" height="10" fill="#D9822B"/>
+<text x="557" y="433.6666666666667" font-size="15" font-weight="700" fill="#fff">scats / strategic_subsystem  (new)</text>
+<text x="557" y="462.6666666666667" font-size="13.5" fill="#1d2433">tags: Region, SubsystemNo</text>
+<text x="557" y="479.6666666666667" font-size="13.5" fill="#1d2433">fields: DS, ActualCycleTime, Married, SACrlCycleTime,</text>
+<text x="557" y="496.6666666666667" font-size="13.5" fill="#1d2433">SplitPhaseA … SplitPhaseG (%)</text>
+<text x="557" y="513.6666666666667" font-size="13.5" fill="#1d2433">write: one record per minute report (stamp = DateTime)</text>
+<rect x="545" y="665.3333333333334" width="540" height="114" rx="5" fill="#fff" stroke="#D9822B" stroke-width="2"/>
+<rect x="545" y="665.3333333333334" width="540" height="30" rx="5" fill="#D9822B"/>
+<rect x="545" y="685.3333333333334" width="540" height="10" fill="#D9822B"/>
+<text x="557" y="686.3333333333334" font-size="15" font-weight="700" fill="#fff">scats / strategic_approach  (new)</text>
+<text x="557" y="715.3333333333334" font-size="13.5" fill="#1d2433">tags: Region, SubsystemNo, SiteNo, SALKNo</text>
+<text x="557" y="732.3333333333334" font-size="13.5" fill="#1d2433">fields: DSMax (highest lane DS), LanesAt100,</text>
+<text x="557" y="749.3333333333334" font-size="13.5" fill="#1d2433">PhaseTime, Phases (string), SAContributes (string)</text>
+<text x="557" y="766.3333333333334" font-size="13.5" fill="#1d2433">write: one record per SA per minute report</text>
+<rect x="545" y="918.0" width="540" height="131" rx="5" fill="#fff" stroke="#C0504D" stroke-width="2"/>
+<rect x="545" y="918.0" width="540" height="30" rx="5" fill="#C0504D"/>
+<rect x="545" y="938.0" width="540" height="10" fill="#C0504D"/>
+<text x="557" y="939.0" font-size="15" font-weight="700" fill="#fff">scats-aggregation / StrategicKpi  (15 min, optional)</text>
+<text x="557" y="968.0" font-size="13.5" fill="#1d2433">aggregated from the two measurements above;</text>
+<text x="557" y="985.0" font-size="13.5" fill="#1d2433">MinutesPast = 15, written 15 min after the quarter (late headers)</text>
+<text x="557" y="1002.0" font-size="13.5" fill="#1d2433">per SA: Reports, DSMax, ShareAt100, DSMean</text>
+<text x="557" y="1019.0" font-size="13.5" fill="#1d2433">per subsystem: DSMean, CycleMean, MarriedShare,</text>
+<text x="557" y="1036.0" font-size="13.5" fill="#1d2433">CycleSetBy (SALKNo setting the cycle most), CycleSetShare</text>
+<rect x="1195" y="92" width="425" height="63" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="92" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="112" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="113" font-size="15" font-weight="700" fill="#fff">Coordination statement and its usual state</text>
+<text x="1207" y="142" font-size="13.5" fill="#1d2433">married, offset, link and subsystem plans, nominal cycle</text>
+<rect x="1195" y="257.2" width="425" height="80" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="257.2" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="277.2" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="278.2" font-size="15" font-weight="700" fill="#fff">operator_applied · control_held</text>
+<text x="1207" y="307.2" font-size="13.5" fill="#1d2433">an operator command; a lock or fixed time not usual;</text>
+<text x="1207" y="324.2" font-size="13.5" fill="#1d2433">a locked cycle below the required cycle</text>
+<rect x="1195" y="439.4" width="425" height="63" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="439.4" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="459.4" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="460.4" font-size="15" font-weight="700" fill="#fff">coordination_not_usual · coordination_switched</text>
+<text x="1207" y="489.4" font-size="13.5" fill="#1d2433">unlike the usual state; a marriage or divorce in the period</text>
+<rect x="1195" y="604.5999999999999" width="425" height="80" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="604.5999999999999" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="624.5999999999999" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="625.5999999999999" font-size="15" font-weight="700" fill="#fff">saturated / held below the required cycle</text>
+<text x="1207" y="654.5999999999999" font-size="13.5" fill="#1d2433">saturated_below_required, cycle_held_below_required:</text>
+<text x="1207" y="671.5999999999999" font-size="13.5" fill="#1d2433">DS at 100 with the active below the required cycle</text>
+<rect x="1195" y="786.8" width="425" height="80" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="786.8" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="806.8" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="807.8" font-size="15" font-weight="700" fill="#fff">Strategic statement</text>
+<text x="1207" y="836.8" font-size="13.5" fill="#1d2433">the SA that set the cycle (this site / subsystem /</text>
+<text x="1207" y="853.8" font-size="13.5" fill="#1d2433">married subsystem), split plans</text>
+<rect x="1195" y="969.0" width="425" height="80" rx="5" fill="#fff" stroke="#1F3864" stroke-width="2"/>
+<rect x="1195" y="969.0" width="425" height="30" rx="5" fill="#1F3864"/>
+<rect x="1195" y="989.0" width="425" height="10" fill="#1F3864"/>
+<text x="1207" y="990.0" font-size="15" font-weight="700" fill="#fff">Saturated SAs · cycle_set_elsewhere</text>
+<text x="1207" y="1019.0" font-size="13.5" fill="#1d2433">the site's SAs at lane DS 100 or more;</text>
+<text x="1207" y="1036.0" font-size="13.5" fill="#1d2433">a married subsystem's cycle set elsewhere</text>
+</svg>
