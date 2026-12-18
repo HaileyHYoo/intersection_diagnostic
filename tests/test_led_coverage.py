@@ -27,7 +27,7 @@ class CoverageTests(unittest.TestCase):
         self.must = d001_led.coverage(self.site)
 
     def test_what_must_be_dealt_with(self):
-        self.assertEqual(self.must, {"cycle_usual": 90.0, "rises": ["Werribee Street [SE]"]})
+        self.assertEqual(self.must, {"cycle_usual": 90.0, "rises": ["Werribee Street [SE]"], "control": []})
 
     def test_no_other_reading_and_no_usual_cycle_are_problems(self):
         bad = answer("The cycle was 130.0 s and the delay 212.3 s [E2] [E3].", [])
