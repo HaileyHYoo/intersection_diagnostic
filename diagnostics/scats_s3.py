@@ -47,6 +47,19 @@ ENV_PREFIX = {"subsystem_status": "SCATS_S3_SUBSYSTEM_STATUS_PREFIX",
 CACHE_FOLDER = {"subsystem_status": "subsystem_status_{date}", "strategic_monitor": "strategic-monitor_{date}"}
 
 _clients: dict = {}
+DOWN_SECONDS = 600            # after a failed listing (no or wrong credentials, no network) the store is skipped
+_down: dict = {}              # bucket -> (until monotonic time, error text)
+
+
+def _skip(c: dict) -> str | None:
+    import time
+    until, err = _down.get(c["bucket"], (0.0, ""))
+    return f"{err} (not retried for {DOWN_SECONDS // 60} min)" if time.monotonic() < until else None
+
+
+def _mark_down(c: dict, err: str) -> None:
+    import time
+    _down[c["bucket"]] = (time.monotonic() + DOWN_SECONDS, err)
 _day_keys: dict = {}          # (bucket, prefix, day) -> [(local time, key)], listed once per run
 
 
@@ -218,6 +231,9 @@ def listed(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetim
     """([(local time, RemoteFile)] named between two naive local times, {"found", "error"}) without downloading."""
     c = config(scats_cfg)
     out, info = [], {"found": 0, "error": None, "mode": "index only"}
+    if _skip(c):
+        info["error"] = _skip(c)
+        return [], info
     try:
         d = start_local.date()
         while d <= end_local.date():
@@ -225,6 +241,7 @@ def listed(scats_cfg: dict, kind: str, start_local: datetime, end_local: datetim
             d += timedelta(days=1)
     except Exception as exc:  # noqa: BLE001 - the store is optional: the local files are read instead
         info["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        _mark_down(c, info["error"])
         return [], info
     info["found"] = len(out)
     return out, info

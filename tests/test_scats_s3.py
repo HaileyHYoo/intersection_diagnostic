@@ -221,3 +221,18 @@ def test_unavailable_line_is_short_and_says_the_diagnosis_stands():
     assert t == ("Strategic monitor (strategic_monitor files): not available for this period (no strategic_monitor files "
                  "for this period); the diagnosis is made from the other data.")
     assert "Region FT4 sends no strategic_monitor records" in sf.unavailable("S", "Region FT4 sends no strategic_monitor records")
+
+
+def test_a_failed_store_is_not_retried_for_a_while(tmp_path, monkeypatch):
+    calls = []
+
+    def broken(c, s3=None):
+        calls.append(1)
+        raise RuntimeError("InvalidAccessKeyId")
+    monkeypatch.setattr(scats_s3, "client", broken)
+    scats_s3._down.clear()
+    cfg = _cfg(tmp_path, monkeypatch, keep=False)
+    for day in (1, 8, 15):
+        sf.files_between(cfg, "subsystem_status", datetime(2026, 12, day, 8, 0), datetime(2026, 12, day, 8, 30))
+    assert len(calls) == 1 and "not retried" in sf.LAST_FETCH["subsystem_status"]["error"]
+    scats_s3._down.clear()
