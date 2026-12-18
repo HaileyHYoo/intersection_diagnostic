@@ -213,3 +213,11 @@ def test_covered_window_needs_no_long_gap():
     scats_s3._times.clear()
     assert not scats_s3.covered(c, "subsystem-status", datetime(2026, 12, 14, 7, 44), datetime(2026, 12, 14, 8, 32), s3=f)
     assert not scats_s3.covered(c, "subsystem-status", datetime(2026, 12, 14, 17, 0), datetime(2026, 12, 14, 17, 30), s3=f)
+
+
+def test_unavailable_line_is_short_and_says_the_diagnosis_stands():
+    t = sf.unavailable("Strategic monitor (strategic_monitor files)",
+                       "no strategic_monitor files for this period (store: ClientError: ExpiredToken ...)")
+    assert t == ("Strategic monitor (strategic_monitor files): not available for this period (no strategic_monitor files "
+                 "for this period); the diagnosis is made from the other data.")
+    assert "Region FT4 sends no strategic_monitor records" in sf.unavailable("S", "Region FT4 sends no strategic_monitor records")

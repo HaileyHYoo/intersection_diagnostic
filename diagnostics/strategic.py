@@ -150,7 +150,7 @@ def sentence(st: dict | None) -> str | None:
     if not st or st.get("configured") is False:
         return None
     if not st.get("available"):
-        return f"Strategic monitor (strategic_monitor files): not available for this period ({st.get('reason')})."
+        return sf.unavailable("Strategic monitor (strategic_monitor files)", st.get("reason"))
     n = st["now"]
     parts = [f"subsystem {st['region']}-{st['subsystem']}: degree of saturation mean {n['ds_mean']} (up to {n['ds_max']}), "
              f"cycle mean {n['cycle_mean']:.0f} s"]

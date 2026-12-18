@@ -261,6 +261,14 @@ def _indexed(cfg: dict, kind: str, start_local: datetime, end_local: datetime) -
     return sorted(out, key=lambda x: x[0])
 
 
+def unavailable(name: str, reason: str | None) -> str:
+    """The report's line when a SCATS source has nothing for the period (a region that sends no records, a gap in the
+    store, missing credentials): short, without the technical error (kept in the details), and saying that the
+    diagnosis stands on the other data (18 Dec 2026)."""
+    short = re.sub(r"\s*\(store: .*", "", str(reason or "")).strip() or "no records"
+    return f"{name}: not available for this period ({short}); the diagnosis is made from the other data."
+
+
 def available(cfg: dict, kind: str) -> bool:
     return scats_s3.enabled(cfg, kind) or root(cfg, kind) is not None
 

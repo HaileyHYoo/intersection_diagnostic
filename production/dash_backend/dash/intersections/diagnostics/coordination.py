@@ -215,7 +215,7 @@ def sentence(co: dict | None) -> str | None:
     if not co or co.get("configured") is False:
         return None                       # the files are not set up here: the report says nothing about them
     if not co.get("available"):
-        return f"Coordination (subsystem_status files): not available for this period ({co.get('reason')})."
+        return sf.unavailable("Coordination (subsystem_status files)", co.get("reason"))
     n, u = co["now"], co.get("usual") or {}
     name = f"Subsystem {co.get('region_name') or co['region']}-{co['subsystem']}"
     if n.get("critical_site"):

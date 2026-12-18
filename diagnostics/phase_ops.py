@@ -174,7 +174,8 @@ def sentence(po: dict | None) -> str | None:
     if not po or po.get("reason") == "no phase records in this source":
         return None
     if not po.get("available"):
-        return f"Phase operation (SCATS phase records): not available for this period ({po.get('reason')})."
+        from .scats_files import unavailable
+        return unavailable("Phase operation (SCATS phase records)", po.get("reason"))
     n, u = po["now"]["phases"], po.get("usual") or {}
     parts = [phase_text(ph, v, u.get(ph)) for ph, v in n.items()]
     tail = "" if u else " Usual state: not known (fewer than 2 reference weeks with phase records)."
