@@ -12,7 +12,7 @@
 ## 2. Install
 
 1. Copy `dash_backend/dash/intersections/diagnostics/` into the backend (without `__pycache__`).
-2. Dependencies are the chatbot's (`influxdb-client`, `neo4j`, `python-dotenv`, `tzdata`, `pydantic` v2, `openai` through the host client), plus `boto3` ≥ 1.35 if the archive is on S3.
+2. Dependencies are the chatbot's (`influxdb-client`, `neo4j`, `python-dotenv`, `tzdata`, `pydantic` v2, `openai` through the host client), plus `boto3` ≥ 1.35 (the S3 archive and the SCATS store).
 3. Environment: the chatbot's variables, plus
 
 | Variable | Purpose |
@@ -21,6 +21,9 @@
 | `DIAGNOSTICS_ARCHIVE` | `s3://bucket/prefix` for the screening logs, Red site reports and baseline snapshots (needs `s3:PutObject`, `GetObject`, `ListBucket`) |
 | `TOMTOM_API_KEY` | Q5 queue length (the TomTom layer's key); without it the queue is reported as unavailable |
 | `DIAGNOSTICS_SCHEMA_FILE` | Optional: your schema file, once it replaces the bundled one (see SCHEMA.md) |
+| `SCATS_S3_ACCESS_KEY_ID`, `SCATS_S3_SECRET_ACCESS_KEY` (`SCATS_S3_SESSION_TOKEN`) | Read access to the SCATS store `s3://scats-recent-signal` (AWS, ap-southeast-2: `subsystem-status/`, `strategic-monitor/`). Separate from `AWS_*`, which in the backend are the chatbot's keys for the operational sheets; without them the AWS chain is tried, and when nothing works the reports say in one line that the control files are not available (section 27) |
+| `SCATS_INDEX_DIR` | Optional: folder for the condensed daily index of those files (default `scats_index` next to `DIAGNOSTICS_DB`); a persistent, writable path |
+| `SCATS_SA_DETECTOR_FILE` | Optional: the detector-to-strategic-approach file from the SCATS configuration, when available (section 27) |
 
 ## 3. Calls
 
@@ -590,7 +593,7 @@ needs the site's own demand not to have risen (338: Mitcham Road +84% and a subs
 subsystem decision); What the data show may run to 70 words (2101 fell back at 93 words after the repair, the limit with
 tolerance being 91).
 
-## 26. Update of 16 Dec 2026: phase operation from the SCATS phase records (local, not yet for production)
+## 26. Update of 16 Dec 2026: phase operation from the SCATS phase records (in the package of 18 Dec 2026)
 
 `scats/site_phase` (InfluxDB, schema source "site_phase") writes a record each time a phase changes interval, with the
 elapsed and remaining time of the phase and whether it gapped out. Checked on 4881 and 5092 (19 and 26 Nov 2026):
@@ -614,3 +617,48 @@ cycles against 10% usually). It now needs one serving phase newly at full time a
 cycles; 4881 (phases full every week) still gives none. Two LLM answers were rejected wrongly: the volume check read
 "Werribee Street [NW] volume fell as green rose" as a rise (it now reads each sub-clause), and What the data show ran to
 101-111 words with the new facts (its tolerance is now 1.6 times 70 words).
+
+## 27. Package of 18 Dec 2026: the SCATS control files from the SCATS store, strategic approach names, checks from the December validation
+
+This package carries sections 21-26 (control state, green failure, contract fix, strategic monitor, coverage and
+repair, phase operation) to production, with everything switched on, and the changes below. No category changes:
+Q1-Q3 and the six categories are as before.
+
+**The SCATS store.** The subsystem_status and strategic_monitor minute files are read from
+`s3://scats-recent-signal/subsystem-status/` and `/strategic-monitor/` (one file per report, flat, named by Melbourne
+time, e.g. `2026-12-14 08-00-42.json`). The minutes a report needs (the period, 16 minutes before it, 15 after for the
+late strategic headers, and the reference weeks) are listed by the day's name prefix, read into memory 16 at a time,
+condensed into the daily SQLite index and dropped; only the index is kept (`SCATS_INDEX_DIR`, default `scats_index`
+next to `DIAGNOSTICS_DB`, a few MB a day). A minute already indexed is not read again, so the first Red click of a
+period reads the files (a few hundred MB for the period and its reference weeks, shared by every site) and later clicks
+read the index. If the index folder is lost (e.g. a new container), it is rebuilt from the store on the next click.
+Settings: `rules.json` `scats_files.s3` (bucket, prefixes, `keep_files` false); the local folders
+(`SCATS_SUBSYSTEM_STATUS_DIR`, `SCATS_STRATEGIC_MONITOR_DIR`) remain a fallback. Credentials: `SCATS_S3_*` (section 2).
+
+**When a source has nothing.** Regions FT4 and SK2 send no strategic_monitor records; strategic_monitor starts on
+20 Oct 2026; subsystem-status has missing days (e.g. 2-10 Dec 2026). The report then says in one line
+"... not available for this period (...); the diagnosis is made from the other data", without the technical error
+(kept in the audit record); the relations that need the source are not made and the LLM gets no fact from it.
+
+**Strategic approach names.** An SA is named by the report's approach name of the road link most of its detectors sit
+on, else by its arm on the site's operational sheet ("Victoria Street (arm 3, W)"), else it keeps its number:
+- detector -> SA: `SCATS_SA_DETECTOR_FILE` (not yet received; format in `sa_mapping.py`);
+- detector -> link: schema graph query `detector_links`, the chatbot's link rule (each link's active detectors at its
+  lowest position, `operational_sheet.LINK_CYPHER`);
+- detector -> arm: the backend's own `OperationalSheetClient` (as `arms.py` for `LinkSpeed.arm`), so the chatbot's
+  configuration and keys apply. Without the file nothing changes.
+
+**From the December validation (37 periods, 16 sites, 20 Red reports, all LLM-led):**
+- A locked cycle below the required cycle is a subsystem decision, not a capacity limit (3393, 12 Dec 12:00: cycle
+  locked at 120 s against 139.7 s required): `saturated_below_required` reads as plan when the cycle length was locked,
+  and `control_held` says the lock kept the active cycle below the required cycle.
+- An operator-applied or held setting must be the main or another reading in the LLM answer (4506, 16 Dec 17:00: an
+  operator command on the link plan was answered "no other reading"); otherwise the repair round asks for it.
+- A shorter cycle with lower volume is read as SCATS adapting to lower demand (361, 15 Dec 08:00), with the check to
+  confirm the lower volumes. These sites are still Red: whether a reduction that SCATS followed should be Red is for the
+  methodology owner (technical design v1.4, section 10.1).
+
+**Files.** New: `scats_s3.py`, `operational_sheet.py`. Changed: `scats_files.py`, `coordination.py`, `strategic.py`,
+`phase_ops.py`, `patterns.py`, `sa_mapping.py`, `templates/readings.py`, `templates/d001_led.py`, `config/rules.json`
+(`scats_files.s3`, `phase_ops`), `config/schema.json` (`site_phase`, `detector_links`). Contract fields: unchanged.
+
