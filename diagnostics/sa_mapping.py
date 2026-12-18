@@ -93,7 +93,9 @@ def detector_links(source, sites: list[str]) -> dict[str, dict[int, str]]:
     if callable(fn):
         rows = fn(sites)
     elif "detector_links" in ((getattr(source, "schema", None) or {}).get("graph") or {}) and hasattr(source, "_graph_rows"):
-        rows = source._graph_rows("detector_links", {"sites": list(sites)})
+        # Detector.intersect_id is stored without the "S" of Intersection.intersect_id: pass both forms
+        plain = [str(s).strip().upper().lstrip("S") for s in sites]
+        rows = source._graph_rows("detector_links", {"sites": plain + ["S" + s for s in plain]})
     out: dict[str, dict[int, str]] = defaultdict(dict)
     for r in rows or []:
         det, link = _int(r.get("detector")), r.get("link_id") or r.get("link")
@@ -115,16 +117,31 @@ def sa_links(det_sa: dict[int, int], det_link: dict[int, str]) -> dict[int, dict
     return out
 
 
-def labels(rules: dict | None, source, site: dict) -> dict[int, str]:
-    """{SA number: the report's approach name} for a screened site; {} without the file or the detector links."""
+def labels(rules: dict | None, source, site: dict, sheet: dict | None = None) -> dict[int, str]:
+    """{SA number: name} for a screened site; {} without the file. An SA is named by the report's approach name of the
+    road link most of its detectors sit on (graph, the chatbot's link rule), else by its arm on the site's operational
+    sheet ("Victoria Street (arm 3, W)"), else it keeps its number."""
     det_sa = detector_sa(rules).get(ids.site(site["site"]))
     if not det_sa:
         return {}
     try:
         det_link = detector_links(source, [site["site"]]).get(ids.site(site["site"]), {})
     except Exception:  # noqa: BLE001 - supplementary
-        return {}
+        det_link = {}
     from .names import approach_label
     names = {a["link"]: approach_label(a) for a in (site.get("q1") or {}).get("approaches", [])
              + ((site.get("q3") or {}).get("components") or {}).get("phase_service", {}).get("approaches", [])}
-    return {sa: names[v["link"]] for sa, v in sa_links(det_sa, det_link).items() if v["link"] in names}
+    out = {sa: names[v["link"]] for sa, v in sa_links(det_sa, det_link).items() if v["link"] in names}
+    left = {sa for sa in set(det_sa.values()) if sa not in out}
+    if left:
+        from . import operational_sheet as ops
+        doc = sheet if sheet is not None else ops.load(site["site"])
+        if doc:
+            arms = ops.detector_arms(doc)
+            per: dict[int, Counter] = defaultdict(Counter)
+            for det, sa in det_sa.items():
+                if sa in left and det in arms:
+                    per[sa][arms[det]["arm"]] += 1
+            for sa, c in per.items():
+                out[sa] = ops.arm_label(doc, c.most_common(1)[0][0])
+    return out

@@ -11,8 +11,9 @@ index; nothing else is written and an indexed minute is not read again (keep_fil
 cache folder instead). With the store unreachable, the minutes already indexed still count. The local folders (SCATS_SUBSYSTEM_STATUS_DIR, ...) stay the
 fallback when the store cannot be reached (no or expired credentials).
 
-Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN for temporary keys), from .env or the
-usual AWS chain. Configuration (the environment wins over rules.json "scats_files"."s3"):
+Credentials: SCATS_S3_ACCESS_KEY_ID / SCATS_S3_SECRET_ACCESS_KEY (/ SCATS_S3_SESSION_TOKEN) when set (in the host the
+usual AWS_* keys belong to the chatbot's operational-sheet store), else AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (and
+AWS_SESSION_TOKEN for temporary keys) from .env or the usual AWS chain. Configuration (the environment wins over rules.json "scats_files"."s3"):
 
     SCATS_S3_BUCKET                      default scats-recent-signal
     SCATS_S3_ENDPOINT_URL                default AWS S3 ("aws"); a URL for another S3-compatible store
@@ -94,6 +95,11 @@ def client(c: dict, s3=None):
         kw = {"region_name": c["region"] or None}
         if c["endpoint_url"]:
             kw["endpoint_url"] = c["endpoint_url"]
+        # own keys for the SCATS store when set: in the host the usual AWS_* keys are the chatbot's, for another store
+        if os.environ.get("SCATS_S3_ACCESS_KEY_ID"):
+            kw.update(aws_access_key_id=os.environ["SCATS_S3_ACCESS_KEY_ID"],
+                      aws_secret_access_key=os.environ.get("SCATS_S3_SECRET_ACCESS_KEY"),
+                      aws_session_token=os.environ.get("SCATS_S3_SESSION_TOKEN") or None)
         _clients[key] = boto3.client("s3", **kw)
     return _clients[key]
 

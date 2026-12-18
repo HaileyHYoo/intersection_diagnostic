@@ -1,4 +1,5 @@
 """SA-to-approach mapping through the detectors (sa_mapping.py; format given on 14 Dec 2026, file not yet received)."""
+import json
 import os
 import tempfile
 import unittest
@@ -55,3 +56,45 @@ class MappingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SHEET_4388 = {"SiteNo": 4388,
+              "Streets": [{"Index": 1, "Name": "ELIZABETH STREET"}, {"Index": 2, "Name": "VICTORIA STREET"}],
+              "Arms": [{"ArmNo": 2, "StIndex": 1, "Angle": 250}, {"ArmNo": 3, "StIndex": 2, "Angle": 8},
+                       {"ArmNo": 10, "StIndex": 0, "Angle": 250}],
+              "Detectors": [{"DetectorNo": 1, "ArmNo": 2, "LaneNo": 3}, {"DetectorNo": 13, "ArmNo": 3, "LaneNo": 3},
+                            {"DetectorNo": 14, "ArmNo": 3, "LaneNo": 2}, {"DetectorNo": 16, "ArmNo": 10, "LaneNo": 1}]}
+
+
+class SheetTests(unittest.TestCase):
+    """The operational sheet of 4388 (snapshot 12 Dec 2026): an SA whose detectors are on no matched road link is
+    named by its arm."""
+
+    def test_arm_labels(self):
+        from diagnostics import operational_sheet as ops
+        self.assertEqual(ops.detector_arms(SHEET_4388)[14], {"arm": 3, "lane": 2})
+        self.assertEqual(ops.compass(8), "W")
+        self.assertEqual(ops.compass(250), "S")
+        self.assertEqual(ops.arm_label(SHEET_4388, 3), "Victoria Street (arm 3, W)")
+        self.assertEqual(ops.arm_label(SHEET_4388, 10), "arm 10 (S)")
+
+    def test_labels_link_first_then_arm(self):
+        import os
+        from unittest import mock
+        from diagnostics import sa_mapping as sm
+        tmp = Path(tempfile.mkdtemp()) / "sa.json"
+        tmp.write_text(json.dumps({"SiteNo": 4388, "Detectors": [
+            {"DetectorNo": 1, "StrategicApproachNo": 101}, {"DetectorNo": 13, "StrategicApproachNo": 103},
+            {"DetectorNo": 14, "StrategicApproachNo": 103}, {"DetectorNo": 16, "StrategicApproachNo": 110}]}))
+        try:
+            class Src:
+                def detector_links(self, sites):
+                    return [{"site": "4388", "detector": 1, "link_id": "ELIZV54WV5FQ"}]
+            site = {"site": "4388", "q1": {"approaches": [{"link": "ELIZV54WV5FQ", "label": "Elizabeth Street [S]"}]}}
+            with mock.patch.dict(os.environ, {"SCATS_SA_DETECTOR_FILE": str(tmp)}):
+                got = sm.labels({}, Src(), site, sheet=SHEET_4388)
+            self.assertEqual(got[101], "Elizabeth Street [S]")
+            self.assertEqual(got[103], "Victoria Street (arm 3, W)")
+            self.assertEqual(got[110], "arm 10 (S)")
+        finally:
+            tmp.unlink()

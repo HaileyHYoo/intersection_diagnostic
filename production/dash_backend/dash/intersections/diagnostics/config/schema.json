@@ -171,7 +171,9 @@
     "sites": "MATCH (i:Intersection)-[:IN]-(:Region {tag: $region}) WHERE i.scats_site_no IS NOT NULL AND coalesce(i.signalised, true) = true OPTIONAL MATCH (i)-[:INGRESS|EGRESS]-(r:Road) WITH i, collect(DISTINCT r.street_name) AS streets RETURN DISTINCT toString(i.scats_site_no) AS site, i.latitude AS lat, i.longitude AS lon, streets",
     "detectors": "MATCH (d:Detector)-[:BELONG_TO]->(i:Intersection)-[:IN]-(:Region {tag: $region}) WHERE toString(i.scats_site_no) IN $sites RETURN toString(i.scats_site_no) AS site, d.detector_number AS detector, d.active AS active",
     "approaches": "MATCH (i:Intersection)-[:IN]-(:Region {tag: $region}) WHERE toString(i.scats_site_no) IN $sites MATCH (i)-[:EGRESS]-(r:Road) WHERE r.link_id IS NOT NULL RETURN DISTINCT toString(i.scats_site_no) AS site, r.link_id AS link_id, coalesce(r.street_name, r.name) AS street",
-    "link_names": "MATCH (r:Road) WHERE r.link_id IN $links RETURN DISTINCT r.link_id AS link_id, coalesce(r.street_name, r.name) AS street"
+    "link_names": "MATCH (r:Road) WHERE r.link_id IN $links RETURN DISTINCT r.link_id AS link_id, coalesce(r.street_name, r.name) AS street",
+    "detector_links": "MATCH (r0:Road)-[:HAS]->(d0:Detector) WHERE toString(d0.intersect_id) IN $sites WITH DISTINCT r0 AS r MATCH (r)-[:HAS]->(d:Detector) MATCH (r)-[:IN]->(:Region {tag: $region})<-[:IN]-(d) WHERE d.position >= 0 AND d.active = true WITH r, collect(d) AS dets, min(d.position) AS lowest UNWIND [x IN dets WHERE x.position = lowest] AS d WITH r, d WHERE toString(d.intersect_id) IN $sites RETURN DISTINCT toString(d.intersect_id) AS site, d.detector_number AS detector, r.link_id AS link_id",
+    "detector_links_note": "The chatbot's link rule (operational_sheet.py LINK_CYPHER): for each road link, its active detectors with position >= 0 in the link's region, kept at the link's lowest position (the stop line), name the link's detectors at this site. Detector.intersect_id has no 'S' prefix; the code passes both forms."
   },
   "tomtom_queue": {
     "purpose": "Q5 queue length: TomTom Junction Analytics archive, per-minute queue per approach (only when rules tomtom.api_enabled)",
