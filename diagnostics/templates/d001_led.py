@@ -247,14 +247,18 @@ def facts(site: dict, ev: dict, ev2: dict | None = None, link_speed: dict | None
     return numbered, code
 
 
-def coverage(site: dict) -> dict:
+def coverage(site: dict, ev: dict | None = None) -> dict:
     """What the answer must deal with (review of 5092, 26 Nov 2026): the cycle when outside its range, and approach
-    volumes 30% or more above usual outside their range."""
+    volumes 30% or more above usual outside their range; and (review of 4506, 16 Dec 2026: an operator command on the
+    link plan from 17:06, answered "no other reading") an operator-applied or held setting, as the main or an other
+    reading."""
     from ..names import approach_label
     c = site["q3"]["components"]["cycle_length"]
     rises = [approach_label(a) for a in site["q1"]["approaches"]
              if a["status"] == "ABNORMAL" and a.get("direction") == "HIGH" and (a.get("pct_difference") or 0) >= 30]
-    return {"cycle_usual": c.get("usual") if c["status"] == "ABNORMAL" else None, "rises": rises}
+    control = [p["key"] for p in (ev or {}).get("patterns") or [] if p["key"] in ("operator_applied", "control_held")]
+    return {"cycle_usual": c.get("usual") if c["status"] == "ABNORMAL" else None, "rises": rises,
+            "control": sorted(set(control))}
 
 
 def validate(answer: dict | None, numbered: list[str], must: dict | None = None) -> list[str]:
@@ -279,6 +283,11 @@ def validate(answer: dict | None, numbered: list[str], must: dict | None = None)
             problems.append(f"what the data show does not give the cycle against its usual {u:.1f} s")
     if must.get("rises") and not answer.get("alternatives") and ml.get("category") != "demand":
         problems.append("no other reading although " + ", ".join(must["rises"]) + " carried 30% or more above usual")
+    if must.get("control") and "plan" not in [ml.get("category")] + [a.get("category") for a in
+                                                                     answer.get("alternatives") or []]:
+        what = {"operator_applied": "an operator-applied value", "control_held": "a locked or fixed setting"}
+        problems.append("the subsystem decision (" + " and ".join(what[k] for k in must["control"]) + ") is neither "
+                        "the main nor an other reading")
     missing = sorted(i for i in cited if not 1 <= i <= len(numbered))
     if missing:
         problems.append("cites facts that do not exist: " + ", ".join(f"E{i}" for i in missing))
@@ -344,7 +353,7 @@ def diagnose(llm, site: dict, ev: dict, ev2: dict | None = None, link_speed: dic
             answer = llm_mod.parse_json(raw)
         except Exception:  # noqa: BLE001
             pass
-    must = coverage(site)
+    must = coverage(site, ev)
     problems = validate(answer, numbered, must)
     top = ((answer or {}).get("most_likely") or {}).get("category")
     return {"facts": numbered, "code": code, "answer": answer, "raw": raw if answer is None else None,

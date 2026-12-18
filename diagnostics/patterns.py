@@ -415,8 +415,17 @@ def find(site: dict, ev: dict, tomtom: dict | None = None, link_speed: dict | No
             "the site's demand.")
     if diff["held"]:
         usual = "" if (co.get("usual") or {}) else " (its usual state is not known)"
+        # a locked cycle with the active cycle below the required cycle: the lock, not the site's capacity, kept the
+        # cycle short (3393 at 12:00 on 12 Dec 2026: cycle locked at 120 s against 139.7 s required, usual 160 s)
+        below = next((p for p in out if p["key"] == "saturated_below_required"), None)
+        cycle_locked = any("cycle length" in h for h in diff["held"])
+        if below and cycle_locked:
+            below["reading"] = "plan"
+            below["fact"] = below["fact"].rstrip(".") + "; the cycle length was locked, so the cycle was held below " \
+                "what the saturation called for."
         add("control_held", None,
-            f"{_and(diff['held'])[0].upper() + _and(diff['held'])[1:]}{usual}: the setting was held rather than adapted.",
+            f"{_and(diff['held'])[0].upper() + _and(diff['held'])[1:]}{usual}: the setting was held rather than adapted"
+            + (", which kept the active cycle below the required cycle." if below and cycle_locked else "."),
             f"Check in SCATS why {_and(diff['held'])} during {window} (an operator action, a schedule or a fallback) and "
             "whether it is still in force; if not intended, release it.")
     if diff["coordination"]:

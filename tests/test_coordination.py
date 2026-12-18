@@ -228,6 +228,34 @@ class DiagnosisTests(Base):
         self.assertNotIn("Coordination: an operator applied", w["diagnosis"])        # stated once, by the relation
         self.assertTrue(w["suggested_checks"][0].startswith("Confirm in the SCATS operator log"))
 
+    def test_a_locked_cycle_below_the_required_cycle_is_a_subsystem_decision(self):
+        """3393 at 12:00 on 12 Dec 2026: the cycle locked at 120 s against 139.7 s required (usual 160 s), saturation
+        100 or more in every record: the lock, not the site's capacity, kept the cycle short; and the LLM answer must
+        name the held setting as the main or an other reading."""
+        day = date(2026, 11, 26)
+        write_day(self.root, day, lambda t: {"cl_lock": 1})
+        for weeks in (1, 2):
+            write_day(self.root, day - timedelta(weeks=weeks), lambda t: {})
+        ctx = control("4449", 118, 100, 15, at100=15, below=15, cl=120.0, rl=140.0, cl_u=120.0)
+        ctx["coordination"] = co.context(self.settings, self.member, self.period)
+        ev = d001.evidence(self.red(), {"local": "p"}, control=ctx, rules=self.rules)
+        below = [x for x in ev["patterns"] if x["key"] == "saturated_below_required"][0]
+        held = [x for x in ev["patterns"] if x["key"] == "control_held"][0]
+        self.assertEqual(below["reading"], "plan")
+        self.assertIn("the cycle length was locked, so the cycle was held below what the saturation called for",
+                      below["fact"])
+        self.assertTrue(held["fact"].endswith("which kept the active cycle below the required cycle."))
+        must = d001_led.coverage(self.red(), ev)
+        self.assertEqual(must["control"], ["control_held"])
+        answer = {"what_the_data_show": "x [E1]", "most_likely": {"category": "capacity", "reasoning": "y [E1]"},
+                  "alternatives": [{"category": "demand", "why_less_likely": "z"}],
+                  "checks": [{"action": "Check the lock.", "facts": ["E1"]}]}
+        self.assertTrue(any("neither the main nor an other reading" in p
+                            for p in d001_led.validate(answer, ["E1: f"], must)))
+        answer["alternatives"] = [{"category": "plan", "why_less_likely": "z"}]
+        self.assertFalse(any("neither the main nor an other reading" in p
+                             for p in d001_led.validate(answer, ["E1: f"], must)))
+
     def test_without_files_the_report_is_as_before(self):
         ctx = control("4449", 80, 80, 40)
         before = d001.evidence(self.red(), {"local": "p"}, control=ctx, rules=self.rules)
