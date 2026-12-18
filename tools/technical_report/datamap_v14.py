@@ -72,6 +72,7 @@ use_gap = (H - TOP - 30 - len(USES) * use_h) / (len(USES) - 1)
 use_y = {k: TOP + i * (use_h + use_gap) for i, (k, _l) in enumerate(USES)}
 
 BAND = 12
+MARK_NEW = False                # True marks the items new since v1.2
 
 
 def band(x1, y1, x2, y2, col, op=0.28):
@@ -113,7 +114,7 @@ for k, title, sub, col, new in SOURCES:
         y_line = c + 17 if len(sub) == 1 else c + 9 + 18 * i
         parts.append(f'<text x="{C_SRC - 10}" y="{y_line}" text-anchor="end" font-size="14" '
                      f'fill="#4B5563">{line}</text>')
-    if new:
+    if new and MARK_NEW:
         parts.append(f'<text x="{C_SRC + BOX_W / 2}" y="{c + 5}" text-anchor="middle" font-size="13" '
                      'font-weight="700" fill="#fff">new</text>')
 for k, label, s, new in MIDS:
@@ -122,7 +123,7 @@ for k, label, s, new in MIDS:
     parts.append(f'<rect x="{C_MID}" y="{y}" width="{MID_W}" height="{MID_H}" fill="{col}" fill-opacity="0.9"/>')
     parts.append(f'<text x="{C_MID + MID_W / 2}" y="{y + MID_H / 2 + 5}" text-anchor="middle" font-size="13.5" '
                  f'font-weight="600" fill="#fff">{label}</text>')
-    if new:
+    if new and MARK_NEW:
         parts.append(f'<rect x="{C_MID + MID_W - 40}" y="{y - 7}" width="38" height="16" rx="3" fill="#0000FF"/>'
                      f'<text x="{C_MID + MID_W - 21}" y="{y + 5}" text-anchor="middle" font-size="11" '
                      'font-weight="700" fill="#fff">new</text>')

@@ -74,12 +74,10 @@
 <text x="245" y="827.0" text-anchor="end" font-size="17" font-weight="700" fill="#1F3864">SCATS store (S3)</text>
 <text x="245" y="855.0" text-anchor="end" font-size="14" fill="#4B5563">scats-recent-signal:</text>
 <text x="245" y="873.0" text-anchor="end" font-size="14" fill="#4B5563">minute files</text>
-<text x="306.5" y="851.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">new</text>
 <rect x="255" y="910" width="103" height="40" fill="#8C6D46"/>
 <text x="245" y="911.0" text-anchor="end" font-size="17" font-weight="700" fill="#1F3864">Operational sheets</text>
 <text x="245" y="939.0" text-anchor="end" font-size="14" fill="#4B5563">site layout: arms,</text>
 <text x="245" y="957.0" text-anchor="end" font-size="14" fill="#4B5563">lanes, detectors</text>
-<text x="306.5" y="935.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">new</text>
 <rect x="255" y="966" width="103" height="152" fill="#6B7280"/>
 <text x="245" y="1023.0" text-anchor="end" font-size="17" font-weight="700" fill="#1F3864">Package and config files</text>
 <text x="245" y="1051.0" text-anchor="end" font-size="14" fill="#4B5563">subsystem map, TomTom</text>
@@ -94,14 +92,12 @@
 <text x="728.0" y="151.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">EGRESS approach links</text>
 <rect x="600" y="182" width="256" height="40" fill="#3A6EA5" fill-opacity="0.9"/>
 <text x="728.0" y="207.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">Road–HAS–Detector (stop line)</text>
-<rect x="816" y="175" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="187" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="238" width="256" height="40" fill="#D9822B" fill-opacity="0.9"/>
 <text x="728.0" y="263.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">scats/volume d[n]</text>
 <rect x="600" y="294" width="256" height="40" fill="#D9822B" fill-opacity="0.9"/>
 <text x="728.0" y="319.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">subsystem_status</text>
 <rect x="600" y="350" width="256" height="40" fill="#D9822B" fill-opacity="0.9"/>
 <text x="728.0" y="375.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">site_phase</text>
-<rect x="816" y="343" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="355" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="406" width="256" height="40" fill="#C0504D" fill-opacity="0.9"/>
 <text x="728.0" y="431.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">volume (15 min)</text>
 <rect x="600" y="462" width="256" height="40" fill="#C0504D" fill-opacity="0.9"/>
@@ -112,27 +108,22 @@
 <text x="728.0" y="599.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">IntersectionTurnKpi / Kpi</text>
 <rect x="600" y="630" width="256" height="40" fill="#C0504D" fill-opacity="0.9"/>
 <text x="728.0" y="655.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">TomTom queue (InfluxDB)</text>
-<rect x="816" y="623" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="635" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="686" width="256" height="40" fill="#4E9A6A" fill-opacity="0.9"/>
 <text x="728.0" y="711.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">speed (aimes)</text>
 <rect x="600" y="742" width="256" height="40" fill="#7E5FA8" fill-opacity="0.9"/>
 <text x="728.0" y="767.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">queue per minute (API)</text>
 <rect x="600" y="798" width="256" height="40" fill="#2A8C8C" fill-opacity="0.9"/>
 <text x="728.0" y="823.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">subsystem-status files</text>
-<rect x="816" y="791" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="803" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="854" width="256" height="40" fill="#2A8C8C" fill-opacity="0.9"/>
 <text x="728.0" y="879.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">strategic-monitor files</text>
-<rect x="816" y="847" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="859" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="910" width="256" height="40" fill="#8C6D46" fill-opacity="0.9"/>
 <text x="728.0" y="935.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">arms and detectors</text>
-<rect x="816" y="903" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="915" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="966" width="256" height="40" fill="#6B7280" fill-opacity="0.9"/>
 <text x="728.0" y="991.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">site_subsystem_map.json</text>
 <rect x="600" y="1022" width="256" height="40" fill="#6B7280" fill-opacity="0.9"/>
 <text x="728.0" y="1047.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">TomTom link mapping .json</text>
 <rect x="600" y="1078" width="256" height="40" fill="#6B7280" fill-opacity="0.9"/>
 <text x="728.0" y="1103.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">detector → SA file (when received)</text>
-<rect x="816" y="1071" width="38" height="16" rx="3" fill="#0000FF"/><text x="835" y="1083" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">new</text>
 <rect x="600" y="1134" width="256" height="40" fill="#4B5563" fill-opacity="0.9"/>
 <text x="728.0" y="1159.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#fff">screening-logs/</text>
 <rect x="1098" y="70.0" width="103" height="74" fill="#1F3864"/>
